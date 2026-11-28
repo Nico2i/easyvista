@@ -11,6 +11,7 @@ final class Ticket
 
     public function __construct(
         public readonly string $number,
+        /** Sujet d'incident ou service du catalogue (dernier élément de SD_CATALOG_PATH) */
         public readonly string $label,
         public readonly ?\DateTimeImmutable $submittedAt,
         public readonly string $statusLabel,
@@ -19,6 +20,8 @@ final class Ticket
         public readonly ?\DateTimeImmutable $closedAt = null,
         public readonly string $catalogPath = '',
         public readonly string $recipientName = '',
+        /** Descriptif saisi à la création (SD_REQUEST.COMMENT), en texte brut */
+        public readonly string $comment = '',
     ) {
     }
 
@@ -31,5 +34,21 @@ final class Ticket
     public function isOpen(): bool
     {
         return self::STATUS_DONE !== $this->status;
+    }
+
+    /** Copie complétée (sujet et descriptif obtenus par des appels complémentaires). */
+    public function with(?string $label = null, ?string $catalogPath = null, ?string $comment = null): self
+    {
+        return new self(
+            $this->number,
+            $label ?? $this->label,
+            $this->submittedAt,
+            $this->statusLabel,
+            $this->status,
+            $this->closedAt,
+            $catalogPath ?? $this->catalogPath,
+            $this->recipientName,
+            $comment ?? $this->comment,
+        );
     }
 }

@@ -392,3 +392,12 @@ body.drawer-open{overflow:hidden}
   .tk-table .tk-empty{display:block}
 }
 @media (max-width:760px){.tk-table thead{display:block}}
+/* Descriptif dans la liste */
+.tk-table .th-plain{display:block;padding:11px 12px 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.tk-table .c-desc{min-width:220px}
+.tk-desc{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:14px;line-height:1.4;max-width:52ch;white-space:normal}
+.tk-desc.none{opacity:.6}
+@media (max-width:760px){
+  .tk-table thead th.c-desc{display:none}
+  .tk-table td.c-desc{grid-column:1/-1;min-width:0}
+}

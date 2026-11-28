@@ -40,6 +40,11 @@ class MockEasyVistaClient implements EasyVistaClientInterface
         'I261030_000018' => "L'imprimante multifonction du 2e étage affiche « bourrage » en permanence, même après avoir retiré le papier.\n\nGêne exprimée : Je suis gêné·e",
         'S261103_000101' => "Création d'un espace GECO pour le projet « Archives numériques 2027 ».\nMembres : 6 agents du pôle usages.",
         'I260915_000007' => "Outlook se ferme tout seul au démarrage depuis ce matin.\n\nGêne exprimée : Je ne peux plus travailler",
+        'S261102_000052' => "Espace GECO pour la commission permanente du 12 décembre.\nAccès en lecture pour le secrétariat des élus.",
+        'S261028_000033' => "Renouvellement du certificat du portail des aides (expire le 15/12/2026).",
+        'S261008_000052' => "Décaler la réservation de la salle Armor du 14 au 21 octobre, même horaire.",
+        'S260922_000059' => "Ouverture du flux HTTPS sortant vers l'API du prestataire de paie.",
+        'S260901_000044' => "Casque filaire pour les visioconférences, poste 214.",
     ];
 
     public function __construct(private readonly string $storageDir)
@@ -88,7 +93,8 @@ class MockEasyVistaClient implements EasyVistaClientInterface
         $tickets[] = [
             'number' => $number,
             'date' => date('Y-m-d H:i'),
-            'label' => $ticket->title,
+            'label' => '' !== $ticket->subject ? $ticket->subject : $ticket->title,
+            'title' => $ticket->title,
             'code' => $ticket->catalogCode,
             'recipient' => $ticket->recipientName,
             'requestor' => $ticket->requestor?->login,
@@ -130,6 +136,7 @@ class MockEasyVistaClient implements EasyVistaClientInterface
             null,
             '',
             (string) ($t['recipient'] ?? ''),
+            (string) ($t['description'] ?? ''),
         ), array_reverse($this->stored()));
 
         $seed = array_map(static fn (array $t) => new Ticket(
@@ -141,6 +148,7 @@ class MockEasyVistaClient implements EasyVistaClientInterface
             Ticket::STATUS_DONE === $t[4] ? (new \DateTimeImmutable($t[1]))->modify('+2 days') : null,
             '',
             $employee->name,
+            self::SEED_DESCRIPTIONS[$t[0]] ?? '',
         ), self::SEED_TICKETS);
 
         return [...$created, ...$seed];

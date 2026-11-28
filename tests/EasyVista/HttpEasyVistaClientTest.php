@@ -58,7 +58,7 @@ final class HttpEasyVistaClientTest extends TestCase
     {
         $url = '';
         $http = new MockHttpClient(function (string $method, string $u) use (&$url) {
-            $url = urldecode($u);
+            $url = '' !== $url ? $url : urldecode($u);
 
             return new JsonMockResponse(['records' => [
                 ['RFC_NUMBER' => 'S261103_000101', 'SUBMIT_DATE_UT' => '2026-11-03T09:12:00.000Z', 'SD_CATALOG_PATH' => 'Demandes/Matériel/Demander un écran d\'ordinateur', 'STATUS' => ['STATUS_FR' => 'En attente de validation']],
@@ -170,6 +170,47 @@ final class HttpEasyVistaClientTest extends TestCase
         self::assertSame("Je passe à 11h\nMerci", $events[1]->comment);
         self::assertTrue($events[1]->isOpen());
         self::assertSame('TANGUY Loïc', $events[1]->authorName);
+    }
+
+    public function testListCompletesSubjectAndCommentAndCachesThem(): void
+    {
+        $base = 'https://ev.example/api/v1/50004/';
+        $calls = [];
+        $http = new MockHttpClient(static function (string $method, string $url) use (&$calls, $base) {
+            $path = substr(parse_url($url, \PHP_URL_PATH), \strlen('/api/v1/50004/'));
+            $calls[] = $path;
+
+            return match (true) {
+                // La liste ne renvoie ni le chemin catalogue ni le texte du descriptif
+                'requests' === $path => new JsonMockResponse(['records' => [
+                    ['RFC_NUMBER' => 'I261127_000101', 'STATUS' => ['STATUS_FR' => 'En cours'], 'COMMENT' => ['HREF' => $base.'requests/I261127_000101/comment']],
+                    ['RFC_NUMBER' => 'S261120_000004', 'SD_CATALOG_PATH' => 'Demandes/Matériel/Demander un écran', 'STATUS' => ['STATUS_FR' => 'Clôturé']],
+                ]]),
+                'requests/I261127_000101' === $path => new JsonMockResponse(['RFC_NUMBER' => 'I261127_000101', 'SD_CATALOG_PATH' => 'Incidents/IT/Equipement de proximité/Impression/Imprimante']),
+                'requests/I261127_000101/comment' === $path => new JsonMockResponse(['HREF' => 'x', 'COMMENT' => '<p>Bourrage au 2e</p>']),
+                'requests/S261120_000004/comment' === $path => new JsonMockResponse(['COMMENT' => 'Pour le poste 214']),
+                default => new MockResponse('', ['http_code' => 404]),
+            };
+        }, $base);
+        $cache = new \Symfony\Component\Cache\Adapter\ArrayAdapter();
+        $client = new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger(), cache: $cache);
+
+        $tickets = $client->listTickets(new Employee('1', 'x', 'X', 'x@example.org'));
+
+        self::assertSame('Imprimante', $tickets[0]->label, 'sujet récupéré par le détail');
+        self::assertSame('Incidents/IT/Equipement de proximité/Impression/Imprimante', $tickets[0]->catalogPath);
+        self::assertSame('Bourrage au 2e', $tickets[0]->comment);
+        self::assertSame('Demander un écran', $tickets[1]->label);
+        self::assertSame('Pour le poste 214', $tickets[1]->comment);
+        self::assertNotContains('requests/S261120_000004', $calls, 'pas de détail quand le sujet est dans la liste');
+        self::assertContains('RFC_NUMBER', $client->lastTicketKeys());
+
+        // Deuxième affichage : seule la liste est rappelée, le reste vient du cache
+        $calls = [];
+        $again = $client->listTickets(new Employee('1', 'x', 'X', 'x@example.org'));
+        self::assertSame(['requests'], $calls);
+        self::assertSame('Bourrage au 2e', $again[0]->comment);
+        self::assertSame('Imprimante', $again[0]->label);
     }
 
     public function testFindCatalogCodeMatchesTitle(): void

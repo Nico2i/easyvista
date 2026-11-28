@@ -112,6 +112,8 @@ Tous réglables dans **`config/calipso/easyvista.yaml`** (repérés « À VÉRIF
 | `envoyer_demandeur` | Envoie `Requestor_Mail` / `Requestor_Name` pour que l'agent (et non le compte API) soit demandeur | `true` |
 | `recherche_mes_demandes` | Filtre `search` de « Mes demandes » | `requestor.e_mail:"{email}"` |
 | `type_action_message` / `EASYVISTA_MESSAGE_ACTION_TYPE_ID` | Type d'action pour « Écrire aux intervenants » (vide = bouton masqué) | vide |
+| `champs_mes_demandes` | Champs demandés pour la liste ; le sujet vient de `SD_CATALOG_PATH`, le descriptif de `COMMENT`. Un champ refusé déclenche un nouvel essai sans « fields » | voir le fichier |
+| `nb_max_complements` | Le descriptif (et le sujet s'il manque dans la liste) demande un appel par demande (`GET /requests/{rfc}/comment`, `GET /requests/{rfc}`), lancé en parallèle et mis en cache 15 min (24 h si terminée) | 100 |
 | `recherche_actions` | Filtre `search` des actions d'une demande (historique du panneau de détail) | `request_id:{request_id}` |
 | `champs_actions` | Champs demandés à `GET /actions` ; en cas de refus, nouvel essai avec les champs par défaut | voir le fichier |
 | `types_actions` | Type ou libellé d'action → catégorie affichée dans l'historique (icône, couleur) | validation, résolution, clôture… |

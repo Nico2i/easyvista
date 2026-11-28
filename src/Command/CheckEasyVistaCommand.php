@@ -89,8 +89,13 @@ final class CheckEasyVistaCommand extends Command
                 if ($e) {
                     $tickets = $this->easyVista->listTickets($e);
                     $io->writeln(sprintf('Mes demandes : <info>%d</info> trouvée(s)', \count($tickets)));
+                    if ($this->easyVista instanceof HttpEasyVistaClient && $this->easyVista->lastTicketKeys()) {
+                        $io->writeln('  Champs renvoyés par GET /requests : '.implode(', ', $this->easyVista->lastTicketKeys()));
+                    }
                     foreach (\array_slice($tickets, 0, 5) as $t) {
                         $io->writeln(sprintf('  %s  %s  [%s]', $t->number, $t->label, $t->statusLabel));
+                        $io->writeln(sprintf('      sujet : %s', $t->catalogPath ?: '<comment>(chemin catalogue introuvable)</comment>'));
+                        $io->writeln(sprintf('      descriptif : %s', '' !== $t->comment ? mb_strimwidth(str_replace("\n", ' ', $t->comment), 0, 90, '…') : '<comment>(vide)</comment>'));
                     }
                 }
             } catch (EasyVistaException $ex) {

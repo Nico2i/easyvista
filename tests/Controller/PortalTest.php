@@ -73,7 +73,9 @@ final class PortalTest extends WebTestCase
         self::assertSelectorTextContains('.ticket', 'I'.date('ymd'));
 
         $this->client->request('GET', '/mes-demandes');
-        self::assertSelectorTextContains('#ticket-list', 'Imprimante : L\'imprimante du 2e étage');
+        // Sujet dans la colonne Sujet, texte saisi dans la colonne Descriptif
+        self::assertSelectorTextContains('#ticket-list tr.tkrow:first-child .tk-label', 'Imprimante');
+        self::assertSelectorTextContains('#ticket-list tr.tkrow:first-child .tk-desc', "L'imprimante du 2e étage");
     }
 
     public function testIncidentWithoutDescriptionIsRejected(): void
@@ -190,7 +192,7 @@ final class PortalTest extends WebTestCase
         self::assertSelectorExists('input[data-table-search]');
         self::assertSame(['number', 'type', 'label', 'date', 'status'], $crawler->filter('#ticket-list th button[data-sort]')->each(static fn ($b) => $b->attr('data-sort')));
         self::assertSelectorExists('#ticket-list th.c-date[aria-sort="descending"]');
-        self::assertSame(['number', 'type', 'label', 'date', 'status'], $crawler->filter('#ticket-list [data-filter-col]')->each(static fn ($f) => $f->attr('data-filter-col')));
+        self::assertSame(['number', 'type', 'label', 'comment', 'date', 'status'], $crawler->filter('#ticket-list [data-filter-col]')->each(static fn ($f) => $f->attr('data-filter-col')));
         // Le filtre « Statut » propose les statuts présents dans la liste
         $statuses = $crawler->filter('select[data-filter-col="status"] option')->each(static fn ($o) => $o->attr('value'));
         self::assertContains('Clôturé', $statuses);
@@ -201,6 +203,8 @@ final class PortalTest extends WebTestCase
         self::assertSame('Problème', $row->attr('data-type'));
         self::assertSame('En cours de traitement', $row->attr('data-status'));
         self::assertStringStartsWith('2026-10-30T08:55', (string) $row->attr('data-date'));
+        self::assertStringContainsString('affiche « bourrage »', $row->filter('td.c-desc .tk-desc')->text());
+        self::assertSelectorTextContains('#ticket-list th:nth-child(3)', 'Sujet');
     }
 
     public function testOldUrlRedirectsToDrawer(): void

@@ -18,6 +18,8 @@ final class NewTicket
         public readonly string $recipientEmail = '',
         public readonly ?Employee $requestor = null,
         public readonly ?int $urgencyId = null,
+        /** Sujet d'incident ou service choisi (affichage ; EasyVista le déduit du code catalogue) */
+        public readonly string $subject = '',
     ) {
     }
 }

@@ -31,6 +31,12 @@ parameters:
         # Variables : {employee_id}, {email}, {login}. À VÉRIFIER
         recherche_mes_demandes: 'requestor.e_mail:"{email}"'
         nb_max_mes_demandes: 100
+        # Champs demandés pour la liste ({lang} = langue). Un champ refusé déclenche un nouvel essai sans « fields ».
+        # Le sujet vient de SD_CATALOG_PATH, le descriptif de COMMENT (SD_REQUEST.COMMENT).
+        champs_mes_demandes: 'rfc_number,submit_date_ut,end_date_ut,status.status_{lang},sd_catalog_path,title,comment,recipient.last_name'
+        # Le descriptif (et le sujet s'il manque dans la liste) demande un appel par demande, fait en parallèle
+        # et mis en cache (15 min, 24 h pour une demande terminée). Nombre maximal de demandes complétées.
+        nb_max_complements: 100
 
         # Historique du panneau de détail (GET /actions)
         # Filtre des actions d'une demande. Variables : {request_id}, {rfc}. À VÉRIFIER

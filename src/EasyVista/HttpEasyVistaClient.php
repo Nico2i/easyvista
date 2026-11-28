@@ -10,6 +10,7 @@ use App\EasyVista\Dto\TicketDocument;
 use App\EasyVista\Dto\TicketEvent;
 use App\EasyVista\Exception\EasyVistaException;
 use App\Text\TextNormalizer;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -28,6 +29,8 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
 
     /** @var list<array{search: string, count: int}> recherches d'agent effectuées (diagnostic) */
     private array $employeeSearches = [];
+    /** @var list<string> champs de la première demande du dernier listTickets() (diagnostic) */
+    private array $lastTicketKeys = [];
 
     /** @param array<string, mixed> $easyvistaOptions */
     public function __construct(
@@ -37,6 +40,8 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         private readonly string $login = '',
         private readonly string $password = '',
         private readonly string $token = '',
+        /** Cache des compléments (sujet, descriptif) : évite de rappeler EasyVista à chaque affichage */
+        private readonly ?CacheItemPoolInterface $cache = null,
     ) {
     }
 
@@ -161,14 +166,177 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
             '{email}' => self::quote($employee->email),
             '{login}' => self::quote($employee->login),
         ]);
-        $data = $this->getJson('requests', [
+        $query = [
             'max_rows' => (int) ($this->easyvistaOptions['nb_max_mes_demandes'] ?? 100),
             'sort' => 'submit_date_ut+desc',
-            'fields' => $this->ticketFields(),
             'search' => $search,
-        ]);
+        ];
+        $fields = $this->ticketFields();
+        try {
+            $data = $this->getJson('requests', '' !== $fields ? $query + ['fields' => $fields] : $query);
+        } catch (EasyVistaException $e) {
+            // Un champ inconnu de l'instance fait échouer la requête : nouvel essai avec les champs par défaut
+            if ('' === $fields || !\in_array($e->getStatusCode(), [400, 500], true)) {
+                throw $e;
+            }
+            $this->logger->warning('EasyVista : champs_mes_demandes refusés ({message}), nouvel essai sans « fields »', ['message' => $e->getMessage()]);
+            $data = $this->getJson('requests', $query);
+        }
 
-        return array_values(array_map(fn (array $r) => $this->toTicket($r), array_filter($data['records'] ?? [], 'is_array')));
+        $records = array_values(array_filter($data['records'] ?? [], 'is_array'));
+        $this->lastTicketKeys = isset($records[0]) ? self::keysOf($records[0]) : [];
+
+        return $this->complete(array_map(fn (array $r) => $this->toTicket($r), $records), $records);
+    }
+
+    /**
+     * Champs renvoyés pour la première demande du dernier listTickets() (diagnostic, calipso:easyvista:check).
+     *
+     * @return list<string>
+     */
+    public function lastTicketKeys(): array
+    {
+        return $this->lastTicketKeys;
+    }
+
+    /**
+     * Complète les demandes avec ce que la liste ne fournit pas directement :
+     *  - le descriptif (SD_REQUEST.COMMENT), qui n'est qu'un lien : GET /requests/{rfc}/comment ;
+     *  - le sujet, si SD_CATALOG_PATH est absent de la liste : GET /requests/{rfc} (tous les champs).
+     * Les appels partent en parallèle et le résultat est mis en cache.
+     *
+     * @param list<Ticket>               $tickets
+     * @param list<array<string, mixed>> $records
+     *
+     * @return list<Ticket>
+     */
+    private function complete(array $tickets, array $records): array
+    {
+        $max = (int) ($this->easyvistaOptions['nb_max_complements'] ?? 100);
+        $extras = [];
+        $toFetch = [];
+        foreach ($tickets as $i => $t) {
+            if ($i >= $max) {
+                break;
+            }
+            $cached = $this->cache?->getItem(self::extraKey($t->number));
+            if ($cached && $cached->isHit()) {
+                $extras[$t->number] = $cached->get();
+                continue;
+            }
+            $commentHref = (string) (self::field($records[$i], 'COMMENT.HREF') ?? '');
+            $inlineComment = self::field($records[$i], 'COMMENT');
+            $toFetch[$t->number] = [
+                'comment' => \is_string($inlineComment) ? null : ('' !== $commentHref ? $commentHref : sprintf('requests/%s/comment', rawurlencode($t->number))),
+                'inlineComment' => \is_string($inlineComment) ? self::htmlToText($inlineComment) : null,
+                'detail' => '' === $t->catalogPath ? sprintf('requests/%s', rawurlencode($t->number)) : null,
+                'closed' => !$t->isOpen(),
+            ];
+        }
+
+        if ($toFetch) {
+            // Toutes les requêtes sont créées avant d'être lues : HttpClient les exécute en parallèle
+            $responses = [];
+            foreach ($toFetch as $number => $f) {
+                foreach (['comment', 'detail'] as $kind) {
+                    if (null !== $f[$kind]) {
+                        $responses[$number][$kind] = $this->client->request('GET', ltrim($f[$kind], '/'), $this->authOptions());
+                    }
+                }
+            }
+            foreach ($toFetch as $number => $f) {
+                $extra = ['comment' => $f['inlineComment'] ?? '', 'path' => ''];
+                if (isset($responses[$number]['comment'])) {
+                    $extra['comment'] = $this->textFromResponse($responses[$number]['comment']);
+                }
+                if (isset($responses[$number]['detail'])) {
+                    $detail = $this->jsonFromResponse($responses[$number]['detail']);
+                    $extra['path'] = (string) (self::field($detail, 'SD_CATALOG_PATH') ?? self::field($detail, 'INITIAL_SD_CATALOG_PATH') ?? '');
+                    $extra['title'] = (string) (self::field($detail, 'TITLE') ?? '');
+                }
+                $extras[$number] = $extra;
+                if ($this->cache) {
+                    $item = $this->cache->getItem(self::extraKey($number));
+                    $this->cache->save($item->set($extra)->expiresAfter($f['closed'] ? 86400 : 900));
+                }
+            }
+        }
+
+        return array_map(function (Ticket $t) use ($extras): Ticket {
+            $extra = $extras[$t->number] ?? null;
+            if (null === $extra) {
+                return $t;
+            }
+            $path = '' !== $t->catalogPath ? $t->catalogPath : (string) ($extra['path'] ?? '');
+            $label = $t->label;
+            if ($label === $t->number || '' === $label) {
+                $label = self::lastSegment($path) ?: ((string) ($extra['title'] ?? '') ?: $t->number);
+            }
+
+            return $t->with($label, $path, (string) ($extra['comment'] ?? ''));
+        }, $tickets);
+    }
+
+    private function textFromResponse(ResponseInterface $response): string
+    {
+        try {
+            if ($response->getStatusCode() >= 400) {
+                return '';
+            }
+
+            return $this->extractText($response->getContent(false));
+        } catch (HttpExceptionInterface $e) {
+            $this->logger->warning('EasyVista : descriptif illisible ({message})', ['message' => $e->getMessage()]);
+
+            return '';
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function jsonFromResponse(ResponseInterface $response): array
+    {
+        try {
+            if ($response->getStatusCode() >= 400) {
+                return [];
+            }
+            $data = json_decode($response->getContent(false), true);
+
+            return \is_array($data) ? $data : [];
+        } catch (HttpExceptionInterface) {
+            return [];
+        }
+    }
+
+    private static function extraKey(string $number): string
+    {
+        return 'calipso_ticket_extra_'.preg_replace('/[^A-Za-z0-9_]/', '_', $number);
+    }
+
+    private static function lastSegment(string $path): string
+    {
+        $parts = array_values(array_filter(explode('/', $path), static fn ($p) => '' !== trim($p)));
+
+        return $parts ? trim((string) end($parts)) : '';
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     *
+     * @return list<string>
+     */
+    private static function keysOf(array $record, string $prefix = ''): array
+    {
+        $keys = [];
+        foreach ($record as $k => $v) {
+            $keys[] = $prefix.$k;
+            if (\is_array($v) && '' === $prefix) {
+                foreach (array_keys($v) as $sub) {
+                    $keys[] = $k.'.'.$sub;
+                }
+            }
+        }
+
+        return $keys;
     }
 
     public function getTicket(string $number): ?Ticket
@@ -203,7 +371,8 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         return new TicketDetail(
             $this->toTicket($r),
             (string) self::field($r, 'REQUEST_ID'),
-            $this->textOf($r, 'DESCRIPTION'),
+            // Le descriptif saisi à la création est dans SD_REQUEST.COMMENT ; DESCRIPTION en secours
+            $this->textOf($r, 'COMMENT') ?: $this->textOf($r, 'DESCRIPTION'),
             $this->person($r, 'RECIPIENT'),
             $this->person($r, 'REQUESTOR'),
             (string) (self::field($r, 'LOCATION.LOCATION_PATH') ?? self::field($r, 'LOCATION_PATH') ?? ''),
@@ -355,9 +524,8 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
 
     private function ticketFields(): string
     {
-        $lang = $this->lang();
-
-        return sprintf('rfc_number,submit_date_ut,end_date_ut,status.status_%1$s,sd_catalog_path,recipient.last_name', $lang);
+        return str_replace('{lang}', $this->lang(), (string) ($this->easyvistaOptions['champs_mes_demandes']
+            ?? 'rfc_number,submit_date_ut,end_date_ut,status.status_{lang},sd_catalog_path,title,comment,recipient.last_name'));
     }
 
     /**
@@ -405,9 +573,15 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
 
             return '';
         }
+        return $this->extractText($body);
+    }
+
+    /** Texte d'une réponse { "HREF": …, "PARENT_HREF": …, "COMMENT": "…" } (ou d'un corps texte/HTML). */
+    private function extractText(string $body): string
+    {
         $data = json_decode($body, true);
         if (\is_array($data)) {
-            // { "HREF": …, "PARENT_HREF": …, "COMMENT": "…" } : on prend le premier texte qui n'est pas un lien
+            // On prend le premier texte qui n'est pas un lien
             foreach ($data as $k => $v) {
                 if (\is_string($v) && !\in_array(strtoupper((string) $k), ['HREF', 'PARENT_HREF'], true)) {
                     return self::htmlToText($v);
@@ -465,19 +639,29 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
     {
         $lang = strtoupper($this->lang());
         $statusLabel = (string) (self::field($record, 'STATUS.STATUS_'.$lang) ?? self::field($record, 'STATUS.STATUS_EN') ?? '');
-        $catalogPath = (string) (self::field($record, 'SD_CATALOG_PATH') ?? self::field($record, 'INITIAL_SD_CATALOG_PATH') ?? '');
-        $parts = array_values(array_filter(explode('/', $catalogPath), static fn ($p) => '' !== trim($p)));
+        // Le sujet peut venir sous plusieurs noms selon la version et les champs demandés
+        $catalogPath = '';
+        foreach (['SD_CATALOG_PATH', 'CATALOG_REQUEST_PATH', 'CATALOG_REQUEST.SD_CATALOG_PATH_'.$lang, 'CATALOG_REQUESTS_PATH.SD_CATALOG_PATH_'.$lang, 'INITIAL_SD_CATALOG_PATH'] as $key) {
+            $value = self::field($record, $key);
+            if (\is_string($value) && '' !== trim($value)) {
+                $catalogPath = trim($value);
+                break;
+            }
+        }
         $number = (string) self::field($record, 'RFC_NUMBER');
+        $title = (string) (self::field($record, 'CATALOG_REQUEST.TITLE_'.$lang) ?? '');
+        $comment = self::field($record, 'COMMENT');
 
         return new Ticket(
             $number,
-            $parts ? (string) end($parts) : $number,
+            self::lastSegment($catalogPath) ?: ($title ?: $number),
             self::date(self::field($record, 'SUBMIT_DATE_UT')),
             $statusLabel,
             $this->statusClass($statusLabel),
             self::date(self::field($record, 'END_DATE_UT')),
             $catalogPath,
             (string) (self::field($record, 'RECIPIENT.LAST_NAME') ?? ''),
+            \is_string($comment) ? self::htmlToText($comment) : '',
         );
     }
 
@@ -509,14 +693,20 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         return $this->decode($this->request('GET', $path, ['query' => $query]));
     }
 
+    /** @return array<string, mixed> */
+    private function authOptions(): array
+    {
+        if ('' !== $this->token) {
+            return ['auth_bearer' => $this->token];
+        }
+
+        return '' !== $this->login ? ['auth_basic' => [$this->login, $this->password]] : [];
+    }
+
     /** @param array<string, mixed> $options */
     private function request(string $method, string $path, array $options = []): ResponseInterface
     {
-        if ('' !== $this->token) {
-            $options['auth_bearer'] = $this->token;
-        } elseif ('' !== $this->login) {
-            $options['auth_basic'] = [$this->login, $this->password];
-        }
+        $options += $this->authOptions();
 
         try {
             $response = $this->client->request($method, ltrim($path, '/'), $options);

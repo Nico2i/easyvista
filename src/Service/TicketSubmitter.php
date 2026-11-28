@@ -73,6 +73,7 @@ class TicketSubmitter
             $for->email,
             $user->employee,
             $this->urgency($gene),
+            $subject ? $subject->name : 'Problème à qualifier',
         );
 
         return $this->send($ticket, $subject ? $subject->name : 'Problème à qualifier', '', $file);
@@ -104,6 +105,7 @@ class TicketSubmitter
             $for->name,
             $for->email,
             $user->employee,
+            subject: $service->title,
         );
 
         return $this->send($ticket, $service->title, $service->validator, $file);
@@ -134,6 +136,7 @@ class TicketSubmitter
             $for->name,
             $for->email,
             $user->employee,
+            subject: $title,
         );
 
         return $this->send($ticket, $title, '', null);

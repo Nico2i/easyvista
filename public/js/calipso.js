@@ -245,7 +245,7 @@
     // Valeurs pré-calculées : texte normalisé de chaque ligne et de chaque colonne
     const data = rows.map((r, i) => ({
       row: r, index: i, all: norm(r.textContent),
-      number: r.dataset.number || '', type: r.dataset.type || '', label: r.dataset.label || '',
+      number: r.dataset.number || '', type: r.dataset.type || '', label: r.dataset.label || '', comment: r.dataset.comment || '',
       date: r.dataset.date || '', status: r.dataset.status || ''
     }));
 

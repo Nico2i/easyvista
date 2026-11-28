@@ -36,9 +36,9 @@
                 <span><b>{{ d.callout.title }}</b>{{ d.callout.text }}</span></div>
         {% endif %}
 
-        <section class="card"><h3>Description</h3>
-            <div class="src">GET /requests/{{ t.number }} → DESCRIPTION</div>
-            {% if detail.description %}<p class="desc">{{ detail.description }}</p>{% else %}<p class="help" style="margin:0">Aucune description.</p>{% endif %}
+        <section class="card"><h3>Descriptif</h3>
+            <div class="src">GET /requests/{{ t.number }}/comment → COMMENT (descriptif saisi à la création)</div>
+            {% if detail.description %}<p class="desc">{{ detail.description }}</p>{% else %}<p class="help" style="margin:0">Aucun descriptif.</p>{% endif %}
         </section>
 
         <section class="card"><h3>Détails</h3>
