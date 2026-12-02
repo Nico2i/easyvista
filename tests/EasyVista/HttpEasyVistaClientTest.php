@@ -213,6 +213,38 @@ final class HttpEasyVistaClientTest extends TestCase
         self::assertSame('Imprimante', $again[0]->label);
     }
 
+    /** GET /employees/{id}/groups ne renvoie que des liens groups/{id} : chaque groupe est lu pour son GROUP_FR. */
+    public function testAdminGroupIsFoundByFollowingGroupLinks(): void
+    {
+        $base = 'https://ev.example/api/v1/50004/';
+        $calls = [];
+        $http = new MockHttpClient(static function (string $method, string $url) use (&$calls, $base) {
+            $path = substr(parse_url($url, \PHP_URL_PATH), \strlen('/api/v1/50004/'));
+            $calls[] = $path;
+
+            return match ($path) {
+                'employees/1001/groups' => new JsonMockResponse([
+                    'HREF' => $base.'employees/1001/groups',
+                    'records' => [['HREF' => $base.'groups/12'], ['HREF' => $base.'groups/47']],
+                ]),
+                'groups/12' => new JsonMockResponse(['HREF' => $base.'groups/12', 'GROUP_ID' => '12', 'GROUP_FR' => 'Hotline N1']),
+                'groups/47' => new JsonMockResponse(['HREF' => $base.'groups/47', 'GROUP_ID' => '47', 'GROUP_FR' => 'EASYVISTA - Administrateurs']),
+                default => new MockResponse('', ['http_code' => 404]),
+            };
+        }, $base);
+        $cache = new \Symfony\Component\Cache\Adapter\ArrayAdapter();
+        $client = new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger(), cache: $cache);
+        $me = new Employee('1001', 'cardonni', 'CARDON Nicolas');
+
+        self::assertSame(['12' => 'Hotline N1', '47' => 'EASYVISTA - Administrateurs'], $client->groupsOf($me));
+        self::assertTrue($client->isMemberOfGroup($me, 'EASYVISTA - Administrateurs'));
+        self::assertTrue($client->isMemberOfGroup($me, '  easyvista -  administrateurs '), 'casse et espaces ignorés');
+        self::assertTrue($client->isMemberOfGroup($me, '47'), 'identifiant du groupe accepté');
+        self::assertFalse($client->isMemberOfGroup($me, 'Calipso - Administrateurs'));
+        self::assertNotContains('groups', $calls, 'pas de recherche par le groupe quand l\'agent a des groupes');
+        self::assertSame(1, \count(array_keys($calls, 'groups/47')), 'nom du groupe mis en cache');
+    }
+
     public function testFindCatalogCodeMatchesTitle(): void
     {
         $http = new MockHttpClient(new JsonMockResponse(['records' => [

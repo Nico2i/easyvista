@@ -104,9 +104,9 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
     }
 
     /**
-     * Deux méthodes, car le swagger documente mal GET /employees/{id}/groups :
-     *  1. les groupes de l'agent (GET /employees/{id}/groups) ;
-     *  2. à défaut, les membres du groupe (GET /groups?search=… puis GET /groups/{id}/employees).
+     * 1. Les groupes de l'agent : GET /employees/{id}/groups renvoie des liens groups/{id},
+     *    que l'on appelle pour lire GROUP_FR (voir groupsOf()) ;
+     * 2. à défaut (endpoint refusé ou vide), les membres du groupe : GET /groups?search=… puis GET /groups/{id}/employees.
      */
     public function isMemberOfGroup(Employee $employee, string $group): bool
     {
@@ -114,29 +114,24 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         if ('' === $group || '' === $employee->id) {
             return false;
         }
-        $lang = strtoupper($this->lang());
-        $matches = static function (array $record) use ($group, $lang): bool {
-            foreach (['GROUP_ID', 'GROUP_'.$lang, 'GROUP_FR', 'GROUP_EN', 'GROUP.GROUP_ID', 'GROUP.GROUP_'.$lang] as $key) {
-                $value = self::field($record, $key);
-                if (null !== $value && 0 === strcasecmp(trim((string) $value), $group)) {
-                    return true;
-                }
-            }
-
-            return false;
-        };
 
         // 1. Groupes de l'agent
+        $groups = null;
         try {
-            $data = $this->getJson(sprintf('employees/%s/groups', rawurlencode($employee->id)), ['max_rows' => 500]);
-            foreach (array_filter($data['records'] ?? [], 'is_array') as $record) {
-                if ($matches($record)) {
+            $groups = $this->groupsOf($employee);
+            foreach ($groups as $id => $name) {
+                if ((string) $id === $group || self::sameName($name, $group)) {
                     return true;
                 }
             }
         } catch (EasyVistaException $e) {
             $this->logger->info('EasyVista : groupes de l\'agent illisibles ({message}), recherche par le groupe', ['message' => $e->getMessage()]);
         }
+        if ($groups) {
+            // L'agent a des groupes, et aucun ne correspond : inutile d'interroger le groupe lui-même
+            return false;
+        }
+        $lang = strtoupper($this->lang());
 
         // 2. Membres du groupe
         $groupId = ctype_digit($group) ? $group : null;
@@ -169,6 +164,72 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         }
 
         return false;
+    }
+
+    /**
+     * Groupes EasyVista de l'agent, identifiant => nom (GROUP_xx).
+     *
+     * GET /employees/{id}/groups ne renvoie que des liens vers groups/{id} : chaque groupe est appelé
+     * (en parallèle) pour lire son nom. Les noms sont mis en cache 24 h.
+     *
+     * @return array<string, string>
+     *
+     * @throws EasyVistaException
+     */
+    public function groupsOf(Employee $employee): array
+    {
+        $data = $this->getJson(sprintf('employees/%s/groups', rawurlencode($employee->id)), ['max_rows' => 500]);
+        $lang = strtoupper($this->lang());
+
+        // Identifiants : liens …/groups/{id} n'importe où dans la réponse, ou GROUP_ID ; noms éventuellement déjà présents
+        $groups = [];
+        $walk = function (mixed $node) use (&$walk, &$groups, $lang): void {
+            if (\is_string($node) && preg_match('#/groups/(\d+)(?:[/?\#]|$)#', $node, $m)) {
+                $groups[$m[1]] ??= null;
+            } elseif (\is_array($node)) {
+                $id = self::field($node, 'GROUP_ID');
+                if (null !== $id && '' !== (string) $id) {
+                    $name = self::field($node, 'GROUP_'.$lang) ?? self::field($node, 'GROUP_FR');
+                    $groups[(string) $id] = null !== $name ? (string) $name : ($groups[(string) $id] ?? null);
+                }
+                foreach ($node as $child) {
+                    $walk($child);
+                }
+            }
+        };
+        $walk($data);
+
+        // Noms manquants : cache, puis GET groups/{id} en parallèle
+        $responses = [];
+        foreach ($groups as $id => $name) {
+            if (null !== $name) {
+                continue;
+            }
+            $item = $this->cache?->getItem('calipso_group_'.$id);
+            if ($item && $item->isHit()) {
+                $groups[$id] = (string) $item->get();
+                continue;
+            }
+            $responses[$id] = $this->client->request('GET', sprintf('groups/%s', rawurlencode((string) $id)), $this->authOptions());
+        }
+        foreach ($responses as $id => $response) {
+            $record = $this->jsonFromResponse($response);
+            $name = (string) (self::field($record, 'GROUP_'.$lang) ?? self::field($record, 'GROUP_FR') ?? self::field($record, 'GROUP_EN') ?? '');
+            $groups[$id] = $name;
+            if ('' !== $name && $this->cache) {
+                $this->cache->save($this->cache->getItem('calipso_group_'.$id)->set($name)->expiresAfter(86400));
+            }
+        }
+
+        return array_map('strval', $groups);
+    }
+
+    /** Comparaison de noms de groupes : sans tenir compte de la casse ni des espaces en trop. */
+    private static function sameName(string $a, string $b): bool
+    {
+        $clean = static fn (string $s) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', $s) ?? $s));
+
+        return '' !== $clean($a) && $clean($a) === $clean($b);
     }
 
     public function searchEmployees(string $query, int $max = 10): array

@@ -79,7 +79,17 @@ final class CheckEasyVistaCommand extends Command
                 }
                 if ($e) {
                     $io->writeln(sprintf('Agent %s : <info>%s</info> (%s, id %s, login EasyVista « %s »)', $login, $e->name, $e->email ?: 'sans e-mail', $e->id, $e->login));
-                    $io->writeln(sprintf('Accès au back-office : %s', $this->admins->isAdmin($e) ? '<info>oui</info>' : '<comment>non</comment> (groupe « '.($this->admins->adminGroup() ?: 'non défini').' »)'));
+                    $io->writeln(sprintf('Accès au back-office : %s', $this->admins->isAdmin($e) ? '<info>oui</info>' : '<comment>non</comment> (groupe attendu « '.($this->admins->adminGroup() ?: 'non défini').' »)'));
+                    if ($this->easyVista instanceof HttpEasyVistaClient) {
+                        try {
+                            $groups = $this->easyVista->groupsOf($e);
+                            $io->writeln(sprintf('  Groupes EasyVista de l\'agent (%d) : %s', \count($groups), $groups
+                                ? implode(' · ', array_map(static fn ($id, $name) => sprintf('%s [%s]', '' !== $name ? $name : '(nom illisible)', $id), array_keys($groups), $groups))
+                                : 'aucun'));
+                        } catch (EasyVistaException $ex) {
+                            $io->writeln('  Groupes de l\'agent illisibles : '.$ex->getMessage());
+                        }
+                    }
                 } else {
                     $io->warning([
                         'Agent introuvable : '.$login,

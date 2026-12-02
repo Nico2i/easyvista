@@ -202,7 +202,7 @@ Ne sont pas dans le back-office : les secrets et l'infrastructure (adresse de l'
 
 ### Accès au back-office
 
-- Membres du **groupe EasyVista** indiqué par `CALIPSO_ADMIN_GROUP` (nom ou identifiant du groupe). Le compte API doit pouvoir lire `GET /employees/{id}/groups`, ou à défaut `GET /groups` et `GET /groups/{id}/employees`.
+- Membres du **groupe EasyVista** indiqué par `CALIPSO_ADMIN_GROUP`, comparé au champ `GROUP_FR` (ou identifiant du groupe), sans tenir compte de la casse. `GET /employees/{id}/groups` renvoie les liens `groups/{id}` de l'agent ; chacun est lu pour son nom (en parallèle, mis en cache 24 h). Le compte API doit pouvoir lire `/employees/{id}/groups` et `/groups/{id}`.
 - Logins de secours dans `CALIPSO_ADMINS` (séparés par des virgules) : utiles avant de créer le groupe, ou si EasyVista ne répond pas.
 - Les droits sont calculés à l'ouverture de session : un agent ajouté au groupe doit rouvrir son navigateur. `calipso:easyvista:check son.login` indique s'il a accès.
 
