@@ -1,15 +1,13 @@
-# Calipso en local : docker compose up --build  puis http://localhost:8000
+# Calipso en local : docker compose up -d --build  puis http://localhost:8000
 #
-# Les variables d'environnement viennent des fichiers .env / .env.dev / .env.local du projet
-# (lus par Symfony). Pour brancher EasyVista, créer .env.local (voir README).
+# Deux conteneurs : le portail (PHP 8.4 + Apache) et MariaDB (réglages du back-office).
+# Les variables d'environnement du portail viennent des fichiers .env / .env.dev / .env.local
+# (lus par Symfony), sauf DATABASE_URL, fixée ici vers le conteneur MariaDB.
 services:
   app:
     build:
       context: .
       target: dev
-      args:
-        # 1 = pilote SQL Server pour la base des réglages (voir Dockerfile et README)
-        WITH_SQLSRV: ${WITH_SQLSRV:-0}
     image: calipso:dev
     ports:
       - "${CALIPSO_PORT:-8000}:80"
@@ -20,8 +18,35 @@ services:
       - var:/app/var
     environment:
       APP_ENV: dev
+      DATABASE_URL: "mysql://${CALIPSO_DB_USER:-calipso}:${CALIPSO_DB_PASSWORD:-calipso}@database:3306/${CALIPSO_DB_NAME:-calipso}?serverVersion=11.4.0-MariaDB&charset=utf8mb4"
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  database:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: ${CALIPSO_DB_NAME:-calipso}
+      MARIADB_USER: ${CALIPSO_DB_USER:-calipso}
+      MARIADB_PASSWORD: ${CALIPSO_DB_PASSWORD:-calipso}
+      MARIADB_ROOT_PASSWORD: ${CALIPSO_DB_ROOT_PASSWORD:-calipso-root}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    # Décommenter pour se connecter à la base depuis le poste (DBeaver, HeidiSQL…)
+    # ports:
+    #   - "3306:3306"
     restart: unless-stopped
 
 volumes:
   vendor:
   var:
+  # Données MariaDB : à sauvegarder (voir README, « Base de données des réglages »)
+  database:

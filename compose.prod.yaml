@@ -1,0 +1,44 @@
+# Calipso en production : portail (image autonome) + MariaDB
+#
+#   docker compose -f compose.prod.yaml --env-file calipso.env up -d --build
+#
+# calipso.env (non versionné, voir README) contient au minimum :
+#   APP_SECRET, EASYVISTA_MODE=api, EASYVISTA_BASE_URI, EASYVISTA_TOKEN (ou LOGIN/PASSWORD),
+#   CALIPSO_SSO_SERVER_VAR, CALIPSO_ADMIN_GROUP, CALIPSO_DB_PASSWORD, CALIPSO_DB_ROOT_PASSWORD
+services:
+  app:
+    build:
+      context: .
+      target: prod
+    image: calipso:prod
+    env_file: calipso.env
+    environment:
+      DATABASE_URL: "mysql://${CALIPSO_DB_USER:-calipso}:${CALIPSO_DB_PASSWORD:?CALIPSO_DB_PASSWORD manquant}@database:3306/${CALIPSO_DB_NAME:-calipso}?serverVersion=11.4.0-MariaDB&charset=utf8mb4"
+    ports:
+      # À n'exposer qu'au serveur frontal qui fait l'authentification Windows (voir README, SSO)
+      - "${CALIPSO_PORT:-8080}:80"
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  database:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: ${CALIPSO_DB_NAME:-calipso}
+      MARIADB_USER: ${CALIPSO_DB_USER:-calipso}
+      MARIADB_PASSWORD: ${CALIPSO_DB_PASSWORD:?CALIPSO_DB_PASSWORD manquant}
+      MARIADB_ROOT_PASSWORD: ${CALIPSO_DB_ROOT_PASSWORD:?CALIPSO_DB_ROOT_PASSWORD manquant}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  database:

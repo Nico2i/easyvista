@@ -12,7 +12,7 @@ fi
 # Apache (mod_php) ne transmet pas les variables d'environnement du conteneur à PHP :
 # on déclare celles de l'application (docker run -e …, environment: dans compose.yaml).
 : > /etc/apache2/conf-enabled/zz-calipso-env.conf
-for name in $(env | sed -n 's/^\(APP_[A-Z0-9_]*\|EASYVISTA_[A-Z0-9_]*\|CALIPSO_[A-Z0-9_]*\|DEFAULT_URI\)=.*/\1/p'); do
+for name in $(env | sed -n 's/^\(APP_[A-Z0-9_]*\|EASYVISTA_[A-Z0-9_]*\|CALIPSO_[A-Z0-9_]*\|DATABASE_URL\|DEFAULT_URI\)=.*/\1/p'); do
     echo "PassEnv $name" >> /etc/apache2/conf-enabled/zz-calipso-env.conf
 done
 

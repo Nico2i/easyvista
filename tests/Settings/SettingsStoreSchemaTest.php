@@ -25,6 +25,8 @@ final class SettingsStoreSchemaTest extends TestCase
     public function testMySqlAndPostgresKeepTextToPreserveKeyOrder(): void
     {
         self::assertStringContainsString('value LONGTEXT NOT NULL', $this->ddl(new MySQL80Platform()));
+        // MariaDB (conteneur Docker) : texte, pas de colonne JSON
+        self::assertStringContainsString('value LONGTEXT NOT NULL', $this->ddl(new \Doctrine\DBAL\Platforms\MariaDB1060Platform()));
         self::assertStringContainsString('value TEXT NOT NULL', $this->ddl(new PostgreSQL120Platform()));
     }
 

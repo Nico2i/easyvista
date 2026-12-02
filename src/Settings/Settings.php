@@ -91,7 +91,10 @@ class Settings
         $this->overrides = null;
     }
 
-    /** Même contenu, quel que soit l'ordre des clés des tableaux associatifs. */
+    /**
+     * Même contenu. L'ordre compte, y compris celui des clés : certains réglages sont testés
+     * dans l'ordre (types d'actions, statuts) ou affichés dans l'ordre (rubriques, types d'accès).
+     */
     public static function same(mixed $a, mixed $b): bool
     {
         return self::canonical($a) === self::canonical($b);
@@ -103,12 +106,8 @@ class Settings
             // null (variable d'environnement vide) et "" (champ vide du formulaire) sont équivalents
             return null === $value ? '' : (\is_int($value) || \is_float($value) ? (string) $value : $value);
         }
-        $out = array_map(self::canonical(...), $value);
-        if (!array_is_list($out)) {
-            ksort($out);
-        }
 
-        return $out;
+        return array_map(self::canonical(...), $value);
     }
 
     /** La base est-elle joignable ? (sinon le portail tourne sur les valeurs par défaut) */

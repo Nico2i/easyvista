@@ -21,11 +21,11 @@ parameters:
               - "s:Commander des consommables pour imprimante"
               - "i:Imprimante"
         - mots: ["mot de passe", "mdp", "password", "identifiant", "verrouill", "compte bloque", "session", "login"]
-          bonus: 5
           cibles:
               - "i:Accès système par login et password"
               - "i:Accès bureautique"
               - "i:Accès applicatifs"
+          bonus: 5
         - mots: ["ordinateur", "ordi", "pc", "laptop", "unite centrale", "demarre", "s allume", "ecran noir", "ecran bleu", "lent", "rame", "mise a jour windows"]
           cibles:
               - "i:Ordinateur"
@@ -152,9 +152,9 @@ parameters:
               - "i:ACROBAT READER"
               - "i:PDF-XCHANGE"
         - mots: ["virus", "phishing", "hameconnage", "mail suspect", "pirat", "arnaque", "rancon", "lien suspect", "piece jointe suspecte", "fraude", "cyber"]
-          bonus: 10
           cibles:
               - "i:Cybersécurité"
+          bonus: 10
         - mots: ["absence", "conges", "vacances", "absent", "message d absence"]
           cibles:
               - "s:Activer Désactiver le gestionnaire d'absence CALIPSO"

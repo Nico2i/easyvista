@@ -61,11 +61,22 @@ final class SettingsTest extends KernelTestCase
         self::assertSame('a', $history[1]['changed_by']);
     }
 
-    public function testSameIgnoresKeyOrderAndNullVersusEmpty(): void
+    public function testSameTreatsNullAsEmptyButKeepsOrder(): void
     {
-        self::assertTrue(Settings::same(['a' => 1, 'b' => [2]], ['b' => [2], 'a' => '1']));
-        self::assertTrue(Settings::same(['x' => null], ['x' => '']));
+        self::assertTrue(Settings::same(['x' => null, 'n' => 5], ['x' => '', 'n' => '5']));
         self::assertFalse(Settings::same([1, 2], [2, 1]), 'l\'ordre des listes compte');
+        self::assertFalse(Settings::same(['a' => 1, 'b' => 2], ['b' => 2, 'a' => 1]), 'l\'ordre des clés compte (types d\'actions testés dans l\'ordre)');
+    }
+
+    public function testReorderingIsSaved(): void
+    {
+        $easyvista = $this->settings->get('calipso.easyvista');
+        $types = $easyvista['types_actions'];
+        $easyvista['types_actions'] = array_reverse($types, true);
+        $this->settings->save('calipso.easyvista', $easyvista, 'tester');
+
+        self::assertNotNull($this->settings->override('calipso.easyvista'));
+        self::assertSame(array_reverse(array_keys($types)), array_keys($this->settings->get('calipso.easyvista')['types_actions']));
     }
 
     public function testUnknownSettingIsRefused(): void

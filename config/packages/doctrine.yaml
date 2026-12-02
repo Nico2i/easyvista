@@ -1,6 +1,7 @@
 # Base de données de Calipso : uniquement les réglages modifiés depuis le back-office
 # (tables calipso_setting et calipso_setting_history, créées par « php bin/console calipso:db:init »).
-# Doctrine DBAL seul (pas d'ORM) : le même code fonctionne sur SQL Server, MySQL, PostgreSQL ou SQLite.
+# Doctrine DBAL seul (pas d’ORM) : MariaDB en conteneur (compose), SQLite par défaut hors Docker ;
+# le même code fonctionne aussi sur MySQL, PostgreSQL ou SQL Server.
 doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'

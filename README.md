@@ -17,7 +17,7 @@ Le mode démonstration (`EASYVISTA_MODE=mock`, valeur par défaut) n'appelle jam
 docker compose up -d --build
 ```
 
-Ouvrir http://localhost:8000. Le premier démarrage installe les dépendances Composer (une à deux minutes) ; `docker compose logs -f` permet de suivre l'avancement.
+Ouvrir http://localhost:8000. Deux conteneurs démarrent : le portail et MariaDB (réglages du back-office, § 4). Le premier démarrage installe les dépendances Composer (une à deux minutes) ; `docker compose logs -f app` permet de suivre l'avancement.
 Pour un autre port : `$env:CALIPSO_PORT=8080` avant la commande.
 
 Les sources sont montées dans le conteneur : une modification est visible immédiatement. Les fichiers `.env.local` du projet sont lus normalement.
@@ -154,21 +154,30 @@ php bin/console calipso:db:init --env=prod
 
 La racine web est le dossier `public/`. Le dossier `var/` doit être accessible en écriture.
 
-### Image Docker de production
+### Docker en production : portail + MariaDB
 
-La cible `prod` du `Dockerfile` produit une image autonome (sans outils de développement, OPcache avec préchargement) :
-
-```powershell
-docker build --target prod -t calipso:prod .
-```
+`compose.prod.yaml` démarre l'image de production du portail (autonome, sans outils de développement, OPcache avec préchargement) et MariaDB :
 
 ```powershell
-docker run -d -p 8080:80 --env-file calipso.env calipso:prod
+docker compose -f compose.prod.yaml --env-file calipso.env up -d --build
 ```
 
-`calipso.env` (non versionné) contient `APP_SECRET`, `EASYVISTA_MODE=api`, `EASYVISTA_BASE_URI`, le jeton ou le compte, et `CALIPSO_SSO_SERVER_VAR`. Les variables `APP_*`, `EASYVISTA_*` et `CALIPSO_*` du conteneur sont transmises à PHP par `docker/entrypoint.sh`.
+`calipso.env` (non versionné) contient :
 
-L'authentification Windows (Kerberos) n'est pas configurée dans l'image : placer devant le conteneur un serveur qui authentifie l'agent (IIS, Apache, reverse proxy de l'entreprise) et transmet le login dans l'en-tête `X-Remote-User`, puis régler `CALIPSO_SSO_SERVER_VAR=HTTP_X_REMOTE_USER`. Dans ce cas, le conteneur ne doit être joignable que par ce serveur, sinon l'en-tête pourrait être forgé.
+```dotenv
+APP_SECRET=une-chaine-aleatoire-de-32-caracteres
+EASYVISTA_MODE=api
+EASYVISTA_BASE_URI=https://serveur-easyvista/api/v1/50004/
+EASYVISTA_TOKEN=...
+CALIPSO_SSO_SERVER_VAR=HTTP_X_REMOTE_USER
+CALIPSO_ADMIN_GROUP=Nom du groupe EasyVista des administrateurs
+CALIPSO_DB_PASSWORD=mot-de-passe-du-compte-calipso
+CALIPSO_DB_ROOT_PASSWORD=mot-de-passe-root-mariadb
+```
+
+Le démarrage est refusé si les mots de passe de la base manquent. Les variables `APP_*`, `EASYVISTA_*`, `CALIPSO_*` et `DATABASE_URL` du conteneur sont transmises à PHP par `docker/entrypoint.sh`.
+
+L'authentification Windows (Kerberos) n'est pas configurée dans l'image : placer devant le conteneur un serveur qui authentifie l'agent (IIS, Apache, reverse proxy de l'entreprise) et transmet le login dans l'en-tête `X-Remote-User` (`CALIPSO_SSO_SERVER_VAR=HTTP_X_REMOTE_USER`). Le conteneur ne doit alors être joignable que par ce serveur, sinon l'en-tête pourrait être forgé.
 
 ---
 
@@ -197,26 +206,27 @@ Ne sont pas dans le back-office : les secrets et l'infrastructure (adresse de l'
 - Logins de secours dans `CALIPSO_ADMINS` (séparés par des virgules) : utiles avant de créer le groupe, ou si EasyVista ne répond pas.
 - Les droits sont calculés à l'ouverture de session : un agent ajouté au groupe doit rouvrir son navigateur. `calipso:easyvista:check son.login` indique s'il a accès.
 
-### Base de données des réglages
+### Base de données des réglages : MariaDB
 
-Par défaut, un fichier SQLite (`var/data/calipso.db`), suffisant pour la démonstration. En production, le serveur SQL de la DSN, par `DATABASE_URL` dans `.env.local` :
+Avec Docker, les réglages du back-office sont dans un **conteneur MariaDB 11.4** (service `database` de `compose.yaml` et `compose.prod.yaml`), dont les données sont dans un volume Docker. Rien à installer : `docker compose up` démarre les deux conteneurs et le portail crée ses tables au démarrage (`calipso:db:init`, sans risque si elles existent déjà).
 
-```dotenv
-# SQL Server (pilote PHP pdo_sqlsrv)
-DATABASE_URL="sqlsrv://calipso:motdepasse@serveur-sql:1433/CALIPSO?driver=pdo_sqlsrv&serverVersion=16.0&driverOptions[TrustServerCertificate]=1"
-```
-
-- Créer une base vide et un compte ayant le droit d'y créer des tables (la première fois) puis de lire et d'écrire.
-- Créer les tables, sans risque si elles existent déjà (Docker le fait à chaque démarrage) :
+- Deux tables : `calipso_setting` (valeur courante des réglages modifiés, en JSON) et `calipso_setting_history` (toutes les modifications). Encodage `utf8mb4`.
+- En développement, identifiants `calipso` / `calipso`, modifiables par `CALIPSO_DB_USER`, `CALIPSO_DB_PASSWORD`, `CALIPSO_DB_NAME`. Pour consulter la base depuis le poste (HeidiSQL, DBeaver…), décommenter `ports` du service `database`.
+- **Sauvegarde**, à planifier comme pour les autres bases de la DSN :
   ```powershell
-  php bin/console calipso:db:init
+  docker compose exec database sh -c 'mariadb-dump -ucalipso -p"$MARIADB_PASSWORD" calipso' > calipso-reglages.sql
   ```
-- **Pilote SQL Server pour PHP** : sur un serveur Windows/IIS, installer les « Microsoft Drivers for PHP for SQL Server » (`pdo_sqlsrv`) et le pilote ODBC 18. Avec Docker, construire l'image avec l'option `WITH_SQLSRV=1`, qui installe le pilote ODBC Microsoft (cela vaut acceptation de sa licence) :
+  Restauration :
   ```powershell
-  $env:WITH_SQLSRV=1; docker compose up -d --build
+  Get-Content calipso-reglages.sql | docker compose exec -T database sh -c 'mariadb -ucalipso -p"$MARIADB_PASSWORD" calipso'
   ```
-- Deux tables : `calipso_setting` (valeur courante des réglages modifiés, en JSON) et `calipso_setting_history` (toutes les modifications). Sur SQL Server, les valeurs sont en `NVARCHAR(MAX)` (Unicode). MySQL/MariaDB et PostgreSQL fonctionnent aussi.
-- Sauvegarder cette base comme les autres bases applicatives de la DSN.
+  L'export JSON du back-office est une autre façon de sauvegarder les réglages.
+- `docker compose down` conserve les données ; `docker compose down -v` **les supprime** (volumes).
+- Sans Docker : SQLite par défaut (`var/data/calipso.db`, démonstration), ou un serveur MariaDB/MySQL existant par `DATABASE_URL` dans `.env.local`, puis `php bin/console calipso:db:init` :
+  ```dotenv
+  DATABASE_URL="mysql://calipso:motdepasse@serveur:3306/calipso?serverVersion=11.4.0-MariaDB&charset=utf8mb4"
+  ```
+  Le code (Doctrine DBAL) fonctionne aussi avec PostgreSQL ou SQL Server.
 
 La page **Comment ça marche** (`/comment-ca-marche`) montre comment des phrases types sont orientées : pratique pour contrôler l'effet d'un changement du dictionnaire.
 
