@@ -74,7 +74,7 @@ final class AdminController extends AbstractController
                         $this->settings->save($name, $value, $this->author());
                     }
                 } catch (\Throwable $e) {
-                    $this->addFlash('error', 'Enregistrement impossible : '.$e->getMessage());
+                    $this->addFlash('error', 'Enregistrement impossible : '.SettingsStore::explain($e));
 
                     return $this->redirectToRoute('admin_page', ['page' => $page]);
                 }
@@ -126,7 +126,7 @@ final class AdminController extends AbstractController
         try {
             $entries = $this->store->history(SettingsSchema::paramsOf($page));
         } catch (\Throwable $e) {
-            $error = $e->getMessage();
+            $error = SettingsStore::explain($e);
         }
 
         return $this->render('admin/history.html.twig', [

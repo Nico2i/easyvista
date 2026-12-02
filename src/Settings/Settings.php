@@ -128,7 +128,7 @@ class Settings
             } catch (\Throwable $e) {
                 // Base indisponible ou tables absentes : le portail continue avec les valeurs par défaut
                 $this->logger->error('Réglages du back-office illisibles, valeurs par défaut utilisées : {message}', ['message' => $e->getMessage()]);
-                $this->storeError = $e->getMessage();
+                $this->storeError = SettingsStore::explain($e);
                 $this->overrides = [];
             }
         }

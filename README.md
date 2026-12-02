@@ -20,6 +20,8 @@ docker compose up -d --build
 Ouvrir http://localhost:8000. Deux conteneurs démarrent : le portail et MariaDB (réglages du back-office, § 4). Le premier démarrage installe les dépendances Composer (une à deux minutes) ; `docker compose logs -f app` permet de suivre l'avancement.
 Pour un autre port : `$env:CALIPSO_PORT=8080` avant la commande.
 
+**Après chaque `git pull`, relancez avec `--build`** : l'image peut avoir changé (par exemple l'extension `pdo_mysql` pour MariaDB). Sans reconstruction, le back-office signale « pilote PHP de la base absent ».
+
 Les sources sont montées dans le conteneur : une modification est visible immédiatement. Les fichiers `.env.local` du projet sont lus normalement.
 
 ```powershell

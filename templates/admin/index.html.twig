@@ -3,7 +3,7 @@
 {% block body %}
 <div class="sec-title"><h2>Administration</h2><small>Paramétrage du portail, sans toucher au code</small></div>
 {% if storeError %}
-    <div class="alert error" role="alert"><b>Base de données injoignable.</b> Le portail fonctionne avec les valeurs par défaut et aucune modification n'est possible. Vérifiez <code>DATABASE_URL</code> puis lancez <code>php bin/console calipso:db:init</code>.<br><small>{{ storeError }}</small></div>
+    <div class="alert error" role="alert"><b>Base de données des réglages inutilisable.</b> {{ storeError }}<br><small>En attendant, le portail fonctionne avec les valeurs par défaut et aucune modification n'est possible ici.</small></div>
 {% endif %}
 
 <div class="ad-cards">

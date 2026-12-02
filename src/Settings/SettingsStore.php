@@ -179,6 +179,24 @@ class SettingsStore
         ];
     }
 
+    /** Explication compréhensible d'une erreur de base de données, avec la marche à suivre. */
+    public static function explain(\Throwable $e): string
+    {
+        $message = $e->getMessage();
+        $lower = strtolower($message);
+
+        return match (true) {
+            str_contains($lower, 'could not find driver') => sprintf(
+                'Le pilote PHP de la base est absent (pdo_mysql pour MariaDB ; pilotes présents : %s). Avec Docker, l\'image date d\'avant le passage à MariaDB : reconstruisez-la avec « docker compose up -d --build ». Sans Docker, activez l\'extension pdo_mysql dans php.ini.',
+                implode(', ', \PDO::getAvailableDrivers()) ?: 'aucun'
+            ),
+            str_contains($lower, 'access denied') => 'Identifiants de la base refusés : vérifiez DATABASE_URL (ou CALIPSO_DB_USER / CALIPSO_DB_PASSWORD avec Docker).',
+            str_contains($lower, 'connection refused'), str_contains($lower, 'getaddrinfo'), str_contains($lower, 'name or service not known'), str_contains($lower, 'no such host') => 'Serveur de base injoignable : vérifiez qu\'il est démarré (docker compose ps) et l\'adresse dans DATABASE_URL.',
+            str_contains($lower, 'no such table'), str_contains($lower, "doesn't exist"), str_contains($lower, 'base table or view not found') => 'Tables absentes : lancez php bin/console calipso:db:init.',
+            default => $message,
+        };
+    }
+
     /** SQLite ne crée pas le dossier du fichier de base : on s'en charge. */
     private function ensureSqliteDirectory(): void
     {

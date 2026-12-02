@@ -24,7 +24,7 @@ final class InitDatabaseCommand extends Command
         try {
             $created = $this->store->install();
         } catch (\Throwable $e) {
-            $io->error(['Base de données injoignable ou droits insuffisants (vérifiez DATABASE_URL).', $e->getMessage()]);
+            $io->error(['Base de données des réglages inutilisable.', SettingsStore::explain($e), 'Détail : '.$e->getMessage()]);
 
             return Command::FAILURE;
         }
