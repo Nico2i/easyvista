@@ -1,0 +1,35 @@
+{% extends 'admin/_layout.html.twig' %}
+
+{% block body %}
+<div class="sec-title"><h2>Administration</h2><small>Paramétrage du portail, sans toucher au code</small></div>
+{% if storeError %}
+    <div class="alert error" role="alert"><b>Base de données injoignable.</b> Le portail fonctionne avec les valeurs par défaut et aucune modification n'est possible. Vérifiez <code>DATABASE_URL</code> puis lancez <code>php bin/console calipso:db:init</code>.<br><small>{{ storeError }}</small></div>
+{% endif %}
+
+<div class="ad-cards">
+    {% for key, p in pages %}
+        <a class="ad-card" href="{{ path('admin_page', {page: key}) }}">
+            <strong>{{ p.title }}</strong>
+            <span>{{ p.intro }}</span>
+            <small>{% if p.changed %}{{ p.changed }} réglage{{ p.changed > 1 ? 's' }} modifié{{ p.changed > 1 ? 's' }}{% if p.last %} · dernière modification le {{ p.last.updated_at|date('d/m/Y à H:i') }} par {{ p.last.updated_by }}{% endif %}{% else %}Valeurs par défaut{% endif %}</small>
+        </a>
+    {% endfor %}
+</div>
+
+<div class="ad-cols">
+    <section class="panel">
+        <h3>Exporter / importer</h3>
+        <p class="help">Pour reporter les réglages d'un serveur de test vers la production, ou les archiver.</p>
+        <p><a class="btn" href="{{ path('admin_export') }}">Exporter les réglages modifiés</a></p>
+        <form method="post" action="{{ path('admin_import') }}" enctype="multipart/form-data" class="ad-import">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_import') }}">
+            <input type="file" name="fichier" accept=".json,application/json" required aria-label="Fichier d'export Calipso">
+            <button class="btn" {{ storeError ? 'disabled' }}>Importer</button>
+        </form>
+    </section>
+    <section class="panel">
+        <h3>Accès au back-office</h3>
+        <p class="help" style="margin:0">Membres du groupe EasyVista <b>{{ adminGroup ?: '(non défini)' }}</b> et logins de secours <code>CALIPSO_ADMINS</code>, réglés dans le fichier .env du serveur. Les droits sont relus à chaque nouvelle session.</p>
+    </section>
+</div>
+{% endblock %}

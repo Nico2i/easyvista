@@ -17,4 +17,6 @@ security:
             entry_point: App\Security\PortalAuthenticator
 
     access_control:
+        # Back-office : membres du groupe EasyVista CALIPSO_ADMIN_GROUP ou logins de CALIPSO_ADMINS
+        - { path: ^/admin, roles: ROLE_ADMIN }
         - { path: ^/, roles: ROLE_USER }

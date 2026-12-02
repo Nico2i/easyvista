@@ -7,6 +7,9 @@ services:
     build:
       context: .
       target: dev
+      args:
+        # 1 = pilote SQL Server pour la base des réglages (voir Dockerfile et README)
+        WITH_SQLSRV: ${WITH_SQLSRV:-0}
     image: calipso:dev
     ports:
       - "${CALIPSO_PORT:-8000}:80"

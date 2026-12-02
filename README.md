@@ -101,7 +101,7 @@ Les endpoints d'écriture (`POST /requests`, `/documents`, `/actions`) ne sont p
 
 ### 2.4 Points à vérifier sur votre instance
 
-Tous réglables dans **`config/calipso/easyvista.yaml`** (repérés « À VÉRIFIER ») :
+Tous réglables dans le **back-office, page « EasyVista »** (§ 4). Les valeurs par défaut sont dans `config/calipso/easyvista.yaml` (repérées « À VÉRIFIER »).
 
 | Réglage | Rôle | Valeur par défaut |
 |---|---|---|
@@ -118,9 +118,9 @@ Tous réglables dans **`config/calipso/easyvista.yaml`** (repérés « À VÉRIF
 | `champs_actions` | Champs demandés à `GET /actions` ; en cas de refus, nouvel essai avec les champs par défaut | voir le fichier |
 | `types_actions` | Type ou libellé d'action → catégorie affichée dans l'historique (icône, couleur) | validation, résolution, clôture… |
 | `lien_ticket` / `EASYVISTA_TICKET_URL` | Lien « Ouvrir dans EasyVista » du panneau, `{rfc}` = numéro (vide = bouton masqué) | vide |
+| `statuts` | Libellés de statut → pastille (attente / en cours / terminé) | expressions régulières |
 
 **Panneau de détail de « Mes demandes »** (maquette : `docs/maquettes/mes-demandes-panneau.html`) : il lit `GET /requests/{rfc}` (puis le lien de sa description), `GET /actions` (puis le lien du commentaire de chaque action) et `GET /requests/{rfc}/documents`. Le compte API doit pouvoir lire ces endpoints ; sinon le panneau s'affiche quand même, avec un message à la place de l'historique ou des pièces jointes. En mode API, un agent ne voit que les demandes dont il est demandeur ou bénéficiaire.
-| `statuts` | Libellés de statut → pastille (attente / en cours / terminé) | expressions régulières |
 
 Autre point à valider : le format d'envoi des pièces jointes (`POST /requests/{rfc}/documents`) n'est pas détaillé dans le swagger ; Calipso envoie `{"documents":[{"filename","filedata"(base64)}]}`. En cas d'échec, la demande est quand même créée et l'agent est prévenu.
 
@@ -143,12 +143,13 @@ Les formes `DOMAINE\login` et `login@domaine` sont acceptées. L'agent est ensui
 
 ### Mise en production
 
-Dans `.env.local` du serveur : `APP_ENV=prod`, un `APP_SECRET` aléatoire (32 caractères) et la configuration EasyVista du § 2.1, sans `CALIPSO_DEV_LOGIN`.
+Dans `.env.local` du serveur : `APP_ENV=prod`, un `APP_SECRET` aléatoire (32 caractères), la configuration EasyVista du § 2.1 sans `CALIPSO_DEV_LOGIN`, la base des réglages (`DATABASE_URL`) et le groupe administrateur (`CALIPSO_ADMIN_GROUP`), voir § 4.
 
 ```powershell
 composer install --no-dev --optimize-autoloader
 composer dump-env prod
 php bin/console cache:clear --env=prod
+php bin/console calipso:db:init --env=prod
 ```
 
 La racine web est le dossier `public/`. Le dossier `var/` doit être accessible en écriture.
@@ -171,17 +172,52 @@ L'authentification Windows (Kerberos) n'est pas configurée dans l'image : place
 
 ---
 
-## 4. Faire vivre le portail
+## 4. Faire vivre le portail : le back-office
 
-| Je veux… | Fichier |
+Le paramétrage se fait dans le **back-office** (`/admin`, lien « Administration » dans le menu), sans toucher au code ni redéployer. Une modification s'applique dès la page suivante, pour tous les agents.
+
+| Page | Contenu |
 |---|---|
-| Enrichir le **dictionnaire de besoins** (formulations des agents → sujets / services) | `config/calipso/besoins.yaml` |
-| Modifier les expressions « ça ne marche plus » / « nouveau besoin » | `config/calipso/besoins.yaml` (`ton_probleme`, `ton_besoin`) |
-| Changer les rubriques, les tuiles de l'accueil, les conseils avant envoi | `config/calipso/rubriques.yaml` |
-| Changer la hotline, les services fréquents, le pied de page | `config/calipso/portail.yaml` |
-| Changer couleurs et polices | `public/css/calipso.css` (`:root`) |
+| **Orientation des besoins** | Dictionnaire de besoins (formulations des agents → sujets d'incident, services, rubriques, accès), ton de la phrase, mots ignorés, exemples, phrases de test. Avec un encadré « Tester une phrase » et la recherche des cibles du catalogue |
+| **Rubriques et catalogue** | Rubriques et tuiles de l'accueil, types d'accès, catégories de sujets d'incident, conseils avant envoi |
+| **Portail** | Nom, hotline, adresse d'EasyVista, taille des pièces jointes, services fréquents, liens du pied de page |
+| **EasyVista** | Codes catalogue, urgences, filtres et champs de l'API, statuts, types d'actions (§ 2.4) |
 
-Après chaque modification d'un fichier de `config/` en production : `php bin/console cache:clear`.
+- **Validation** : une valeur invalide (expression régulière, nombre, clé…) est refusée, rien n'est enregistré et le champ est signalé. Une cible du dictionnaire absente du catalogue donne un simple avertissement.
+- **Historique** : chaque enregistrement est conservé (qui, quand, quelle valeur) et peut être **restauré**. « Rétablir les valeurs par défaut » revient aux fichiers.
+- **Export / import** (vue d'ensemble) : un fichier JSON pour reporter les réglages du serveur de test vers la production.
+- **Valeurs par défaut** : les fichiers `config/calipso/*.yaml` restent la référence. La base ne contient que ce qui a été modifié ; si elle est injoignable, le portail tourne sur les valeurs par défaut et le back-office l'indique.
+- Dans le dictionnaire, terminer un mot par `$` en fait un mot entier : `son$` ne reconnaît pas « sonne ».
+
+Ne sont pas dans le back-office : les secrets et l'infrastructure (adresse de l'API, jeton, mots de passe, base de données, SSO), qui restent dans le fichier `.env.local` du serveur ; les couleurs et polices (`public/css/calipso.css`).
+
+### Accès au back-office
+
+- Membres du **groupe EasyVista** indiqué par `CALIPSO_ADMIN_GROUP` (nom ou identifiant du groupe). Le compte API doit pouvoir lire `GET /employees/{id}/groups`, ou à défaut `GET /groups` et `GET /groups/{id}/employees`.
+- Logins de secours dans `CALIPSO_ADMINS` (séparés par des virgules) : utiles avant de créer le groupe, ou si EasyVista ne répond pas.
+- Les droits sont calculés à l'ouverture de session : un agent ajouté au groupe doit rouvrir son navigateur. `calipso:easyvista:check son.login` indique s'il a accès.
+
+### Base de données des réglages
+
+Par défaut, un fichier SQLite (`var/data/calipso.db`), suffisant pour la démonstration. En production, le serveur SQL de la DSN, par `DATABASE_URL` dans `.env.local` :
+
+```dotenv
+# SQL Server (pilote PHP pdo_sqlsrv)
+DATABASE_URL="sqlsrv://calipso:motdepasse@serveur-sql:1433/CALIPSO?driver=pdo_sqlsrv&serverVersion=16.0&driverOptions[TrustServerCertificate]=1"
+```
+
+- Créer une base vide et un compte ayant le droit d'y créer des tables (la première fois) puis de lire et d'écrire.
+- Créer les tables, sans risque si elles existent déjà (Docker le fait à chaque démarrage) :
+  ```powershell
+  php bin/console calipso:db:init
+  ```
+- **Pilote SQL Server pour PHP** : sur un serveur Windows/IIS, installer les « Microsoft Drivers for PHP for SQL Server » (`pdo_sqlsrv`) et le pilote ODBC 18. Avec Docker, construire l'image avec l'option `WITH_SQLSRV=1`, qui installe le pilote ODBC Microsoft (cela vaut acceptation de sa licence) :
+  ```powershell
+  $env:WITH_SQLSRV=1; docker compose up -d --build
+  ```
+- Deux tables : `calipso_setting` (valeur courante des réglages modifiés, en JSON) et `calipso_setting_history` (toutes les modifications). Sur SQL Server, les valeurs sont en `NVARCHAR(MAX)` (Unicode). MySQL/MariaDB et PostgreSQL fonctionnent aussi.
+- Sauvegarder cette base comme les autres bases applicatives de la DSN.
+
 La page **Comment ça marche** (`/comment-ca-marche`) montre comment des phrases types sont orientées : pratique pour contrôler l'effet d'un changement du dictionnaire.
 
 ### Mettre à jour le catalogue
@@ -199,13 +235,15 @@ Ajouter `--colonne-code=N` si l'export contient le code catalogue (colonne N, en
 ## 5. Organisation du code
 
 ```
-config/calipso/          Réglages métier (dictionnaire, rubriques, EasyVista, portail)
+config/calipso/          Valeurs par défaut des réglages (dictionnaire, rubriques, EasyVista, portail)
 data/catalogue.json      Catalogue compacté (sujets d'incident, services, ressources d'accès)
 src/Orientation/         Moteur d'orientation : phrase de l'agent → incident / demande / accès
 src/Catalog/             Lecture du catalogue
 src/EasyVista/           Client API REST (HttpEasyVistaClient), client de démonstration (Mock…), codes catalogue
 src/Service/             Construction et envoi des incidents / demandes
-src/Security/            SSO (REMOTE_USER) et chargement de l'agent depuis EasyVista
+src/Security/            SSO (REMOTE_USER), chargement de l'agent depuis EasyVista, rôle administrateur
+src/Settings/            Réglages effectifs : valeurs par défaut + modifications du back-office (Doctrine DBAL)
+src/Admin/               Back-office : description des pages (SettingsSchema) et formulaires
 src/Controller/          Pages du portail
 src/Command/             import du catalogue, synchronisation des codes, vérification de l'API
 templates/ public/       Interface (Twig, CSS et JavaScript sans dépendance)

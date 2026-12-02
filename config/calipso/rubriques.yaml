@@ -1,3 +1,5 @@
+# VALEURS PAR DÉFAUT : ces réglages se modifient dans le back-office (/admin), sans toucher à ce fichier.
+# Ce qui est modifié en back-office est enregistré en base et prend le pas sur ce fichier.
 # Rubriques du catalogue de services (le classement de chaque service est fait
 # à l'import par la commande calipso:catalogue:import, voir src/Command/ImportCatalogueCommand.php).
 parameters:

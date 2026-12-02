@@ -1,3 +1,5 @@
+# VALEURS PAR DÉFAUT : ces réglages se modifient dans le back-office (/admin), sans toucher à ce fichier.
+# Ce qui est modifié en back-office est enregistré en base et prend le pas sur ce fichier.
 # Correspondance avec EasyVista Service Manager (API REST v1).
 # Les points marqués « À VÉRIFIER » dépendent du paramétrage de votre instance.
 parameters:

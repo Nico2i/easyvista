@@ -17,8 +17,10 @@ use Symfony\Component\Security\Core\User\UserProviderInterface;
  */
 final class PortalUserProvider implements UserProviderInterface
 {
-    public function __construct(private readonly EasyVistaClientInterface $easyVista)
-    {
+    public function __construct(
+        private readonly EasyVistaClientInterface $easyVista,
+        private readonly AdminChecker $admins,
+    ) {
     }
 
     /**
@@ -28,7 +30,7 @@ final class PortalUserProvider implements UserProviderInterface
     {
         $employee = $this->easyVista->findEmployeeByLogin($login);
 
-        return null === $employee ? null : new PortalUser($employee);
+        return null === $employee ? null : new PortalUser($employee, $this->admins->isAdmin($employee));
     }
 
     public function loadUserByIdentifier(string $identifier): UserInterface

@@ -1,0 +1,57 @@
+{% extends 'admin/_layout.html.twig' %}
+{% import 'admin/_fields.html.twig' as ed %}
+{% block title %}{{ schema.title }} · {{ parent() }}{% endblock %}
+
+{% block body %}
+<div class="crumb"><a href="{{ path('admin_index') }}">← Administration</a><span>/</span><span>{{ schema.title }}</span></div>
+<div class="sec-title"><h2>{{ schema.title }}</h2><a class="btn" href="{{ path('admin_history', {page: page}) }}">Historique</a></div>
+<p class="help" style="margin-top:-6px">{{ schema.intro }}</p>
+
+{% if storeError %}<div class="alert error" role="alert"><b>Base de données injoignable</b> : modifications impossibles. <small>{{ storeError }}</small></div>{% endif %}
+{% if errors %}<div class="alert error" role="alert"><b>Rien n'a été enregistré.</b> Corrigez {{ errors|length > 1 ? 'les champs signalés' : 'le champ signalé' }} ci-dessous.</div>{% endif %}
+{% for w in warnings %}<div class="alert info">{{ w }}</div>{% endfor %}
+
+<form method="post" class="ed-form" data-ed-form novalidate>
+    <input type="hidden" name="_token" value="{{ csrf_token('admin_' ~ page) }}">
+    {% for section in schema.sections %}
+        <section class="formcard ed-section">
+            <div>
+                <h3>{{ section.title }}</h3>
+                {% if section.help is defined %}<p class="help" style="margin:4px 0 0">{{ section.help }}</p>{% endif %}
+                {% set changed = section.fields|filter(f => overrides[f.param] is not null)|length %}
+                {% if changed %}{% set o = overrides[(section.fields|first).param] %}<p class="ed-modified">Modifié{% if o %} le {{ o.updated_at|date('d/m/Y à H:i') }} par {{ o.updated_by }}{% endif %}</p>{% endif %}
+            </div>
+            {% for field in section.fields %}
+                {{ ed.field(field, values[field.id], errors[field.id] ?? []) }}
+            {% endfor %}
+        </section>
+    {% endfor %}
+    <div class="ed-bar">
+        <span class="help" data-ed-dirty hidden>Modifications non enregistrées</span>
+        <a class="btn" href="{{ path('admin_page', {page: page}) }}">Annuler</a>
+        <button class="btn primary big" {{ storeError ? 'disabled' }}>Enregistrer</button>
+    </div>
+</form>
+
+<form method="post" action="{{ path('admin_reset', {page: page}) }}" class="ed-reset" onsubmit="return confirm('Rétablir les valeurs par défaut de toute la page ? L\'historique permettra de revenir en arrière.')">
+    <input type="hidden" name="_token" value="{{ csrf_token('admin_reset_' ~ page) }}">
+    <button class="btn" {{ storeError ? 'disabled' }}>Rétablir les valeurs par défaut de cette page</button>
+</form>
+{% endblock %}
+
+{% block admin_aside %}
+    {% if page == 'orientation' %}
+        <div class="panel ed-helper">
+            <h3>Tester une phrase</h3>
+            <p class="help">Avec les réglages enregistrés.</p>
+            <form data-ed-test="{{ path('app_orientation') }}"><input class="input" type="search" placeholder="Ex. : mon écran reste noir" aria-label="Phrase à tester"></form>
+            <div class="ed-test-result" data-ed-test-result></div>
+        </div>
+        <div class="panel ed-helper">
+            <h3>Cibles du catalogue</h3>
+            <p class="help">Cliquez pour ajouter la cible au dernier champ « Cibles » utilisé.</p>
+            <input class="input" type="search" placeholder="Imprimante, GECO, salle…" data-ed-target-search aria-label="Rechercher une cible">
+            <ul class="ed-target-list" data-ed-target-list data-targets="{{ targets|json_encode }}"></ul>
+        </div>
+    {% endif %}
+{% endblock %}

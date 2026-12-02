@@ -13,6 +13,23 @@ RUN apt-get update \
     && docker-php-ext-install -j"$(nproc)" intl opcache zip \
     && rm -rf /var/lib/apt/lists/*
 
+# Pilote SQL Server (base des réglages du back-office), en option :
+#   docker compose build --build-arg WITH_SQLSRV=1
+# Installe le pilote ODBC Microsoft (msodbcsql18) : construire avec cette option vaut acceptation
+# de sa licence (https://aka.ms/odbc18eula).
+ARG WITH_SQLSRV=0
+RUN if [ "$WITH_SQLSRV" = "1" ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends gnupg curl unixodbc-dev \
+        && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg \
+        && curl -fsSL "https://packages.microsoft.com/config/debian/$(. /etc/os-release && echo "$VERSION_ID")/prod.list" > /etc/apt/sources.list.d/mssql-release.list \
+        && apt-get update \
+        && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18 \
+        && pecl install sqlsrv pdo_sqlsrv \
+        && docker-php-ext-enable sqlsrv pdo_sqlsrv \
+        && rm -rf /var/lib/apt/lists/* /tmp/pear; \
+    fi
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Apache : racine web sur public/, toutes les URL vers index.php

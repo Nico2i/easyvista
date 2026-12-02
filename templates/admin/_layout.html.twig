@@ -1,0 +1,17 @@
+{% extends 'base.html.twig' %}
+{% set nav = 'admin' %}
+{% block title %}Administration · {{ parent() }}{% endblock %}
+{% block aside_class %}{% endblock %}
+
+{% block aside %}
+<aside class="ad-nav">
+    <div class="panel">
+        <h3>Administration</h3>
+        <nav class="fav" aria-label="Pages du back-office">
+            <a href="{{ path('admin_index') }}" {{ page|default('') == '' ? 'aria-current="page"' }}>Vue d'ensemble</a>
+            {% for key, p in pages %}<a href="{{ path('admin_page', {page: key}) }}" {{ page|default('') == key ? 'aria-current="page"' }}>{{ p.title }}</a>{% endfor %}
+        </nav>
+    </div>
+    {% block admin_aside %}{% endblock %}
+</aside>
+{% endblock %}

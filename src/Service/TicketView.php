@@ -26,7 +26,7 @@ class TicketView
     public function __construct(
         private readonly Catalog $catalog,
         private readonly CatalogCodeResolver $codes,
-        #[Autowire('%calipso.easyvista%')] private readonly array $easyvistaOptions,
+        private readonly array $easyvistaOptions,
     ) {
     }
 

@@ -103,6 +103,74 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         return $this->employeeSearches;
     }
 
+    /**
+     * Deux méthodes, car le swagger documente mal GET /employees/{id}/groups :
+     *  1. les groupes de l'agent (GET /employees/{id}/groups) ;
+     *  2. à défaut, les membres du groupe (GET /groups?search=… puis GET /groups/{id}/employees).
+     */
+    public function isMemberOfGroup(Employee $employee, string $group): bool
+    {
+        $group = trim($group);
+        if ('' === $group || '' === $employee->id) {
+            return false;
+        }
+        $lang = strtoupper($this->lang());
+        $matches = static function (array $record) use ($group, $lang): bool {
+            foreach (['GROUP_ID', 'GROUP_'.$lang, 'GROUP_FR', 'GROUP_EN', 'GROUP.GROUP_ID', 'GROUP.GROUP_'.$lang] as $key) {
+                $value = self::field($record, $key);
+                if (null !== $value && 0 === strcasecmp(trim((string) $value), $group)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        // 1. Groupes de l'agent
+        try {
+            $data = $this->getJson(sprintf('employees/%s/groups', rawurlencode($employee->id)), ['max_rows' => 500]);
+            foreach (array_filter($data['records'] ?? [], 'is_array') as $record) {
+                if ($matches($record)) {
+                    return true;
+                }
+            }
+        } catch (EasyVistaException $e) {
+            $this->logger->info('EasyVista : groupes de l\'agent illisibles ({message}), recherche par le groupe', ['message' => $e->getMessage()]);
+        }
+
+        // 2. Membres du groupe
+        $groupId = ctype_digit($group) ? $group : null;
+        if (null === $groupId) {
+            $groups = $this->getJson('groups', ['max_rows' => 5, 'search' => sprintf('group_%s:"%s"', strtolower($lang), self::quote($group))]);
+            foreach (array_filter($groups['records'] ?? [], 'is_array') as $record) {
+                $groupId = (string) (self::field($record, 'GROUP_ID') ?? '');
+                if ('' === $groupId && preg_match('#/groups/(\d+)#', (string) self::field($record, 'HREF'), $m)) {
+                    $groupId = $m[1];
+                }
+                if ('' !== $groupId) {
+                    break;
+                }
+            }
+        }
+        if (null === $groupId || '' === $groupId) {
+            $this->logger->warning('EasyVista : groupe administrateur « {group} » introuvable', ['group' => $group]);
+
+            return false;
+        }
+        $members = $this->getJson(sprintf('groups/%s/employees', rawurlencode($groupId)), ['max_rows' => 2000]);
+        foreach (array_filter($members['records'] ?? [], 'is_array') as $record) {
+            $id = (string) (self::field($record, 'EMPLOYEE_ID') ?? '');
+            if ('' === $id && preg_match('#/employees/(\d+)#', (string) self::field($record, 'HREF'), $m)) {
+                $id = $m[1];
+            }
+            if ($id === $employee->id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function searchEmployees(string $query, int $max = 10): array
     {
         $query = trim($query);

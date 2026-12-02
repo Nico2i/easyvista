@@ -12,6 +12,9 @@ use Twig\TwigFunction;
 
 final class CalipsoExtension extends AbstractExtension implements GlobalsInterface
 {
+    /** Icônes proposées pour les rubriques dans le back-office */
+    public const ICON_NAMES = ['laptop', 'cube', 'cal', 'box', 'user', 'shield', 'euro', 'people', 'bulb', 'key', 'mail', 'wrench', 'chat', 'flag'];
+
     private const ICONS = [
         'wrench' => '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
         'key' => '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',

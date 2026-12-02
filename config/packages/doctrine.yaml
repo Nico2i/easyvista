@@ -1,0 +1,14 @@
+# Base de données de Calipso : uniquement les réglages modifiés depuis le back-office
+# (tables calipso_setting et calipso_setting_history, créées par « php bin/console calipso:db:init »).
+# Doctrine DBAL seul (pas d'ORM) : le même code fonctionne sur SQL Server, MySQL, PostgreSQL ou SQLite.
+doctrine:
+    dbal:
+        url: '%env(resolve:DATABASE_URL)%'
+        profiling_collect_backtrace: '%kernel.debug%'
+        use_savepoints: true
+
+when@test:
+    doctrine:
+        dbal:
+            # Base SQLite jetable pour les tests
+            url: 'sqlite:///%kernel.project_dir%/var/test.db'

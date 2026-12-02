@@ -36,6 +36,13 @@ interface EasyVistaClientInterface
     public function findEmployeeByLogin(string $login): ?Employee;
 
     /**
+     * L'agent appartient-il à ce groupe EasyVista ? (accès au back-office)
+     *
+     * @param string $group nom (GROUP_xx) ou identifiant (GROUP_ID) du groupe
+     */
+    public function isMemberOfGroup(Employee $employee, string $group): bool;
+
+    /**
      * Recherche de collègues par nom (bénéficiaire d'une demande).
      *
      * @return list<Employee>

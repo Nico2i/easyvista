@@ -73,6 +73,12 @@ class MockEasyVistaClient implements EasyVistaClientInterface
         return new Employee('1001', $login, 'MARTIN Camille', 'camille.martin@example.org', '02 96 00 00 01', 'DSN/Pôle usages', 'Saint-Brieuc/Siège');
     }
 
+    /** En démonstration, l'agent fictif agent.demo est administrateur. */
+    public function isMemberOfGroup(Employee $employee, string $group): bool
+    {
+        return 'agent.demo' === $employee->login && '' !== trim($group);
+    }
+
     public function searchEmployees(string $query, int $max = 10): array
     {
         $result = [];

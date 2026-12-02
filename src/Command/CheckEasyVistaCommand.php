@@ -26,6 +26,7 @@ final class CheckEasyVistaCommand extends Command
         private readonly EasyVistaClientInterface $easyVista,
         private readonly CatalogCodeResolver $codes,
         private readonly Catalog $catalog,
+        private readonly \App\Security\AdminChecker $admins,
     ) {
         parent::__construct();
     }
@@ -78,6 +79,7 @@ final class CheckEasyVistaCommand extends Command
                 }
                 if ($e) {
                     $io->writeln(sprintf('Agent %s : <info>%s</info> (%s, id %s, login EasyVista « %s »)', $login, $e->name, $e->email ?: 'sans e-mail', $e->id, $e->login));
+                    $io->writeln(sprintf('Accès au back-office : %s', $this->admins->isAdmin($e) ? '<info>oui</info>' : '<comment>non</comment> (groupe « '.($this->admins->adminGroup() ?: 'non défini').' »)'));
                 } else {
                     $io->warning([
                         'Agent introuvable : '.$login,

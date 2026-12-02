@@ -1,10 +1,12 @@
+# VALEURS PAR DÉFAUT : ces réglages se modifient dans le back-office (/admin), sans toucher à ce fichier.
+# Ce qui est modifié en back-office est enregistré en base et prend le pas sur ce fichier.
 # Dictionnaire de besoins : formulations des agents -> sujets d'incident (i:), services (s:),
 # rubriques du catalogue (f:) et types d'accès (a:).
 # C'est la partie à enrichir en priorité avec les intitulés de vos tickets réels.
 #  - mots : débuts de mots recherchés dans la phrase (sans accents, en minuscules)
 #  - cibles : par ordre de pertinence (la première est la mieux classée)
 #  - bonus : optionnel, renforce le groupe (ex. cybersécurité)
-# Après modification : php bin/console cache:clear
+# Après modification de ce fichier : php bin/console cache:clear
 parameters:
     calipso.besoins:
         - mots: ["imprim", "impression", "photocop", "copieur", "multifonction", "bourrage"]

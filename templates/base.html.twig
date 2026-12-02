@@ -26,6 +26,7 @@
                 <a href="{{ path('app_todo') }}" {% if nav == 'a-traiter' %}aria-current="page"{% endif %}>À traiter</a>
             {% endif %}
             <a href="{{ path('app_logic') }}" {% if nav == 'logique' %}aria-current="page"{% endif %}>Comment ça marche</a>
+            {% if is_granted('ROLE_ADMIN') %}<a href="{{ path('admin_index') }}" {% if nav == 'admin' %}aria-current="page"{% endif %}>Administration</a>{% endif %}
         </nav>
         {% if easyvista_simule %}<span class="sim" title="EASYVISTA_MODE=mock : rien n'est envoyé à EasyVista">Mode démonstration</span>{% endif %}
         <label class="dsn" title="Affiche, sur chaque résultat, le sujet d'incident ou le service EasyVista qui sera créé"><input type="checkbox" id="logicToggle"> Vue DSN</label>

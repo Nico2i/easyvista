@@ -5,7 +5,9 @@ namespace App\Tests\Security;
 use App\EasyVista\Dto\Employee;
 use App\EasyVista\EasyVistaClientInterface;
 use App\EasyVista\Exception\EasyVistaException;
+use App\Security\AdminChecker;
 use App\Security\PortalAuthenticator;
+use Psr\Log\NullLogger;
 use App\Security\PortalUser;
 use App\Security\PortalUserProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -73,7 +75,7 @@ final class PortalAuthenticatorTest extends KernelTestCase
         $client->method('findEmployeeByLogin')->willReturnCallback($find);
         $client->method('isMock')->willReturn($mock);
 
-        return new PortalAuthenticator(self::getContainer()->get(Environment::class), new PortalUserProvider($client), $client, 'REMOTE_USER', $devLogin, true);
+        return new PortalAuthenticator(self::getContainer()->get(Environment::class), new PortalUserProvider($client, new AdminChecker($client, new NullLogger())), $client, 'REMOTE_USER', $devLogin, true);
     }
 
     private function request(string $remoteUser): Request

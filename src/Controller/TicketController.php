@@ -33,7 +33,7 @@ final class TicketController extends AbstractController
     public function __construct(
         private readonly EasyVistaClientInterface $easyVista,
         private readonly TicketView $view,
-        #[Autowire('%calipso.easyvista%')] private readonly array $easyvistaOptions,
+        private readonly array $easyvistaOptions,
     ) {
     }
 

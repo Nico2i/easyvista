@@ -14,8 +14,9 @@ services:
         bind:
             string $catalogueFile: '%calipso.catalogue_file%'
             string $codesFile: '%calipso.codes_file%'
-            array $easyvistaOptions: '%calipso.easyvista%'
-            array $portal: '%calipso.portail%'
+            # Réglages modifiables dans le back-office : lus à chaque requête (valeur par défaut + surcharge en base)
+            array $easyvistaOptions: '@=service("calipso.settings").get("calipso.easyvista")'
+            array $portal: '@=service("calipso.settings").get("calipso.portail")'
 
     App\:
         resource: '../src/'
@@ -28,17 +29,41 @@ services:
 
     App\Catalog\Catalog:
         arguments:
-            $families: '%calipso.rubriques%'
-            $accessTypes: '%calipso.types_acces%'
-            $incidentCategories: '%calipso.categories_incident%'
+            $families: '@=service("calipso.settings").get("calipso.rubriques")'
+            $accessTypes: '@=service("calipso.settings").get("calipso.types_acces")'
+            $incidentCategories: '@=service("calipso.settings").get("calipso.categories_incident")'
 
     App\Orientation\NeedDictionary:
         arguments:
-            $entries: '%calipso.besoins%'
-            $problemPattern: '%calipso.ton_probleme%'
-            $needPattern: '%calipso.ton_besoin%'
-            $stopWords: '%calipso.mots_vides%'
-            $genericWords: '%calipso.mots_generiques%'
+            $entries: '@=service("calipso.settings").get("calipso.besoins")'
+            $problemPattern: '@=service("calipso.settings").get("calipso.ton_probleme")'
+            $needPattern: '@=service("calipso.settings").get("calipso.ton_besoin")'
+            $stopWords: '@=service("calipso.settings").get("calipso.mots_vides")'
+            $genericWords: '@=service("calipso.settings").get("calipso.mots_generiques")'
+
+    # Réglages : valeurs par défaut des fichiers config/calipso/*.yaml, surchargées par le back-office
+    App\Settings\Settings:
+        arguments:
+            $defaults:
+                calipso.besoins: '%calipso.besoins%'
+                calipso.ton_probleme: '%calipso.ton_probleme%'
+                calipso.ton_besoin: '%calipso.ton_besoin%'
+                calipso.mots_vides: '%calipso.mots_vides%'
+                calipso.mots_generiques: '%calipso.mots_generiques%'
+                calipso.exemples: '%calipso.exemples%'
+                calipso.phrases_test: '%calipso.phrases_test%'
+                calipso.rubriques: '%calipso.rubriques%'
+                calipso.situations: '%calipso.situations%'
+                calipso.types_acces: '%calipso.types_acces%'
+                calipso.categories_incident: '%calipso.categories_incident%'
+                calipso.conseils: '%calipso.conseils%'
+                calipso.portail: '%calipso.portail%'
+                calipso.raccourcis: '%calipso.raccourcis%'
+                calipso.easyvista: '%calipso.easyvista%'
+
+    calipso.settings:
+        alias: App\Settings\Settings
+        public: true
 
     # Choix du client EasyVista : EASYVISTA_MODE=mock (démo, aucune connexion) ou api (appels réels)
     App\EasyVista\HttpEasyVistaClient:
@@ -60,3 +85,8 @@ services:
         arguments:
             $serverVar: '%env(CALIPSO_SSO_SERVER_VAR)%'
             $devLogin: '%env(CALIPSO_DEV_LOGIN)%'
+
+    App\Security\AdminChecker:
+        arguments:
+            $adminGroup: '%env(CALIPSO_ADMIN_GROUP)%'
+            $adminLogins: '%env(CALIPSO_ADMINS)%'

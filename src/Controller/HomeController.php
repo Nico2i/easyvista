@@ -8,6 +8,7 @@ use App\EasyVista\EasyVistaClientInterface;
 use App\EasyVista\Exception\EasyVistaException;
 use App\Orientation\OrientationResult;
 use App\Orientation\Orienter;
+use App\Settings\Settings;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,10 +27,10 @@ final class HomeController extends AbstractController
     public function __construct(
         private readonly Catalog $catalog,
         private readonly Orienter $orienter,
-        #[Autowire('%calipso.exemples%')] private readonly array $examples,
-        #[Autowire('%calipso.situations%')] private readonly array $situations,
-        #[Autowire('%calipso.raccourcis%')] private readonly array $shortcuts,
-        #[Autowire('%calipso.phrases_test%')] private readonly array $testPhrases,
+        #[Autowire(expression: 'service("calipso.settings").get("calipso.exemples")')] private readonly array $examples,
+        #[Autowire(expression: 'service("calipso.settings").get("calipso.situations")')] private readonly array $situations,
+        #[Autowire(expression: 'service("calipso.settings").get("calipso.raccourcis")')] private readonly array $shortcuts,
+        #[Autowire(expression: 'service("calipso.settings").get("calipso.phrases_test")')] private readonly array $testPhrases,
     ) {
     }
 
@@ -64,7 +65,7 @@ final class HomeController extends AbstractController
     }
 
     #[Route('/comment-ca-marche', name: 'app_logic', methods: ['GET'])]
-    public function logic(CatalogCodeResolver $codes): Response
+    public function logic(CatalogCodeResolver $codes, Settings $settings): Response
     {
         $rows = [];
         foreach ($this->testPhrases as $phrase) {
@@ -82,7 +83,7 @@ final class HomeController extends AbstractController
 
         return $this->render('home/logic.html.twig', [
             'rows' => $rows,
-            'besoinsCount' => \count($this->getParameter('calipso.besoins')),
+            'besoinsCount' => \count($settings->get('calipso.besoins')),
             'incidentsCount' => \count($this->catalog->incidents()),
             'servicesCount' => \count($this->catalog->services()),
             'accessCount' => \count($this->catalog->accessResources()),

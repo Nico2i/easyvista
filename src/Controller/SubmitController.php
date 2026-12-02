@@ -29,7 +29,7 @@ final class SubmitController extends AbstractController
         private readonly Catalog $catalog,
         private readonly TicketSubmitter $submitter,
         private readonly Counters $counters,
-        #[Autowire('%calipso.conseils%')] private readonly array $tips,
+        #[Autowire(expression: 'service("calipso.settings").get("calipso.conseils")')] private readonly array $tips,
     ) {
     }
 

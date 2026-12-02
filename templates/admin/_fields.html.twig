@@ -1,0 +1,84 @@
+{# Rendu générique des champs du back-office (voir src/Admin/SettingsSchema.php) #}
+
+{% macro input(col, name, value, id) %}
+    {% set t = col.type %}
+    {% if t == 'lines' or t == 'words' or (t == 'csv' and col.wide|default(false)) %}
+        <textarea class="input ed-area {{ col.targets|default(false) ? 'ed-targets' }}" name="{{ name }}" id="{{ id }}" rows="{{ t == 'lines' ? 3 : 2 }}" {{ col.readonly|default(false) ? 'readonly' }}>{{ value }}</textarea>
+    {% elseif t == 'csv' %}
+        <textarea class="input ed-area ed-csv" name="{{ name }}" id="{{ id }}" rows="2">{{ value }}</textarea>
+    {% elseif t == 'select' %}
+        <select class="input" name="{{ name }}" id="{{ id }}">
+            {% for k, label in col.options %}<option value="{{ k }}" {{ value == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+        </select>
+    {% elseif t == 'int' %}
+        <input class="input ed-int" type="number" name="{{ name }}" id="{{ id }}" value="{{ value }}" {% if col.min is defined %}min="{{ col.min }}"{% endif %} {% if col.max is defined %}max="{{ col.max }}"{% endif %} {{ col.readonly|default(false) ? 'readonly' }}>
+    {% elseif t == 'regex' %}
+        <input class="input ed-mono" type="text" name="{{ name }}" id="{{ id }}" value="{{ value }}" spellcheck="false" autocomplete="off">
+    {% else %}
+        <input class="input" type="{{ t == 'url' ? 'url' : 'text' }}" name="{{ name }}" id="{{ id }}" value="{{ value }}" {{ col.readonly|default(false) ? 'readonly' }} spellcheck="false">
+    {% endif %}
+{% endmacro %}
+
+{% macro rows_table(field, rows) %}
+    {% set base = 'f[' ~ field.id ~ ']' %}
+    {% set fixed = field.fixedKeys is defined %}
+    <div class="ed-tablewrap">
+        {% if rows|length > 8 %}
+            <input class="input ed-filter" type="search" placeholder="Rechercher dans le tableau…" data-ed-filter aria-label="Rechercher dans {{ field.label }}">
+        {% endif %}
+        <table class="ed-table" data-ed-table="{{ field.id }}">
+            <thead><tr>
+                {% for col in field.columns %}<th class="{{ col.width|default('') }}" scope="col">{{ col.label }}{% if col.help is defined %}<small>{{ col.help }}</small>{% endif %}</th>{% endfor %}
+                {% if not fixed %}<th class="ed-actions"><span class="visually-hidden">Actions</span></th>{% endif %}
+            </tr></thead>
+            <tbody>
+                {% for i, row in rows %}
+                    <tr>
+                        {% for col in field.columns %}
+                            <td class="{{ col.width|default('') }}" data-label="{{ col.label }}">{{ _self.input(col, base ~ '[' ~ i ~ '][' ~ col.key ~ ']', row[col.key] ?? '', field.id ~ '-' ~ i ~ '-' ~ col.key) }}</td>
+                        {% endfor %}
+                        {% if not fixed %}{{ _self.row_actions() }}{% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if not fixed %}
+            <template data-ed-template>
+                <tr>
+                    {% for col in field.columns %}
+                        <td class="{{ col.width|default('') }}" data-label="{{ col.label }}">{{ _self.input(col|merge({readonly: false}), base ~ '[__i__][' ~ col.key ~ ']', col.type == 'select' ? (col.options|keys|first) : '', field.id ~ '-__i__-' ~ col.key) }}</td>
+                    {% endfor %}
+                    {{ _self.row_actions() }}
+                </tr>
+            </template>
+            <button type="button" class="btn ed-add" data-ed-add>+ Ajouter une ligne</button>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{% macro row_actions() %}
+    <td class="ed-actions">
+        <button type="button" class="ed-ico" data-ed-up title="Monter" aria-label="Monter">↑</button>
+        <button type="button" class="ed-ico" data-ed-down title="Descendre" aria-label="Descendre">↓</button>
+        <button type="button" class="ed-ico danger" data-ed-del title="Supprimer la ligne" aria-label="Supprimer la ligne">✕</button>
+    </td>
+{% endmacro %}
+
+{% macro field(field, value, errors) %}
+    <div class="ed-field {{ errors ? 'has-error' }}" id="champ-{{ field.id }}">
+        {% if field.type == 'bool' %}
+            <input type="hidden" name="f[{{ field.id }}]" value="0">
+            <label class="ed-check"><input type="checkbox" name="f[{{ field.id }}]" value="1" {{ value ? 'checked' }}> <b>{{ field.label }}</b></label>
+            {% if field.help is defined %}<div class="help">{{ field.help }}</div>{% endif %}
+        {% else %}
+            <label class="lbl" for="{{ field.id }}"><b>{{ field.label }}</b></label>
+            {% if field.help is defined %}<div class="help">{{ field.help }}</div>{% endif %}
+            {% if field.type == 'table' or field.type == 'keyed' %}
+                {{ _self.rows_table(field, value) }}
+            {% else %}
+                {{ _self.input(field|merge({wide: true}), 'f[' ~ field.id ~ ']', value, field.id) }}
+            {% endif %}
+        {% endif %}
+        {% for e in errors %}<div class="ed-error" role="alert">{{ e }}</div>{% endfor %}
+    </div>
+{% endmacro %}

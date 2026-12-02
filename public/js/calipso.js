@@ -321,6 +321,90 @@
     apply();
   }
 
+  /* ---- Back-office : éditeurs de réglages ---- */
+  function initAdmin() {
+    const form = $('[data-ed-form]');
+    if (!form) return;
+    let dirty = false, seq = 0, lastTargets = null;
+    const dirtyNote = $('[data-ed-dirty]');
+    const markDirty = () => { dirty = true; if (dirtyNote) dirtyNote.hidden = false; };
+    form.addEventListener('input', markDirty);
+    form.addEventListener('change', markDirty);
+    form.addEventListener('submit', () => { dirty = false; });
+    window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+    // Lignes : ajouter, supprimer, monter, descendre
+    form.addEventListener('click', e => {
+      const wrap = e.target.closest('.ed-tablewrap');
+      if (!wrap) return;
+      const tbody = $('tbody', wrap);
+      if (e.target.closest('[data-ed-add]')) {
+        const tpl = $('template[data-ed-template]', wrap);
+        const html = tpl.innerHTML.replace(/__i__/g, 'n' + Date.now() + (seq++));
+        tbody.insertAdjacentHTML('beforeend', html);
+        const first = $('tr:last-child .input', tbody);
+        if (first) first.focus();
+        markDirty();
+        return;
+      }
+      const tr = e.target.closest('tr');
+      if (!tr) return;
+      if (e.target.closest('[data-ed-del]')) { tr.remove(); markDirty(); }
+      else if (e.target.closest('[data-ed-up]') && tr.previousElementSibling) { tbody.insertBefore(tr, tr.previousElementSibling); markDirty(); }
+      else if (e.target.closest('[data-ed-down]') && tr.nextElementSibling) { tbody.insertBefore(tr.nextElementSibling, tr); markDirty(); }
+    });
+
+    // Recherche dans un grand tableau (valeurs des champs comprises)
+    $$('[data-ed-filter]', form).forEach(input => input.addEventListener('input', () => {
+      const tq = words(input.value);
+      $$('tbody tr', input.closest('.ed-tablewrap')).forEach(tr => {
+        const text = norm($$('input, textarea, select', tr).map(el => el.value).join(' '));
+        tr.hidden = tq.length > 0 && !tq.every(w => text.includes(w));
+      });
+    }));
+
+    // Aide aux cibles : la liste du catalogue, insérée dans le dernier champ « Cibles » utilisé
+    form.addEventListener('focusin', e => { if (e.target.matches('.ed-targets')) lastTargets = e.target; });
+    const list = $('[data-ed-target-list]'), search = $('[data-ed-target-search]');
+    if (list && search) {
+      const targets = JSON.parse(list.dataset.targets || '[]');
+      const draw = () => {
+        const tq = words(search.value);
+        const found = tq.length ? targets.filter(t => tq.every(w => norm(t.ref + ' ' + t.label).includes(w))).slice(0, 40) : [];
+        list.innerHTML = found.map(t => `<li><button type="button" data-ref="${esc(t.ref)}"><code>${esc(t.ref)}</code><small>${esc(t.kind)} · ${esc(t.label)}</small></button></li>`).join('')
+          || (tq.length ? '<li class="help">Aucune cible.</li>' : '');
+      };
+      search.addEventListener('input', draw);
+      list.addEventListener('click', e => {
+        const b = e.target.closest('[data-ref]');
+        if (!b) return;
+        const area = lastTargets || $('.ed-targets', form);
+        if (!area) return;
+        area.value = (area.value.trim() ? area.value.replace(/\s+$/, '') + '\n' : '') + b.dataset.ref;
+        area.dispatchEvent(new Event('input', {bubbles: true}));
+        area.focus();
+      });
+    }
+
+    // Tester une phrase avec les réglages enregistrés
+    const test = $('[data-ed-test]'), result = $('[data-ed-test-result]');
+    if (test && result) {
+      let timer;
+      const run = () => {
+        const q = $('input', test).value.trim();
+        if (!q) { result.innerHTML = ''; return; }
+        fetch(test.dataset.edTest + '?q=' + encodeURIComponent(q), {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+          .then(r => r.ok ? r.text() : '').then(html => { result.innerHTML = html; });
+      };
+      test.addEventListener('submit', e => { e.preventDefault(); run(); });
+      $('input', test).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });
+    }
+
+    // Aller au premier champ en erreur
+    const firstError = $('.ed-field.has-error', form);
+    if (firstError) firstError.scrollIntoView({block: 'center'});
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initLogicToggle();
     initOrientation();
@@ -329,5 +413,6 @@
     initAccess();
     initTicketTable();
     initDrawer();
+    initAdmin();
   });
 })();
