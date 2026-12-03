@@ -160,11 +160,12 @@ Chaque service a le formulaire de son **questionnaire EasyVista** (celui de son 
    EASYVISTA_DATABASE_URL="sqlsrv://calipso_lecture:motdepasse@serveur-sql:1433/EVO_DATA50004?driverOptions[TrustServerCertificate]=1"
    EASYVISTA_DATABASE_SCHEMA=50004
    ```
-3. Le pilote PHP SQL Server : avec Docker, construire l'image avec `WITH_SQLSRV=1` (cela installe le pilote ODBC Microsoft et vaut acceptation de sa licence) ; sans Docker, les « Microsoft Drivers for PHP for SQL Server » :
+3. Derrière un proxy qui inspecte le HTTPS (erreur « SSL certificate problem » de `curl` ou `pecl` pendant la construction) : déposer le certificat de l'autorité racine de l'entreprise, au format Base64, dans `docker/certs/` (voir `docker/certs/README.md`). Il est ajouté aux autorités de confiance de l'image. Si le proxy doit être déclaré, le renseigner dans Docker Desktop (Settings › Resources › Proxies) : il est alors transmis aux constructions.
+4. Le pilote PHP SQL Server : avec Docker, construire l'image avec `WITH_SQLSRV=1` (cela installe le pilote ODBC Microsoft et vaut acceptation de sa licence) ; sans Docker, les « Microsoft Drivers for PHP for SQL Server » :
    ```powershell
    $env:WITH_SQLSRV=1; docker compose up -d --build
    ```
-4. Vérifier :
+5. Vérifier :
    ```powershell
    docker compose exec app php bin/console calipso:easyvista:check --service="Demander une dérogation Firewall"
    ```

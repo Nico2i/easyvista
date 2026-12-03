@@ -7,6 +7,21 @@
 #
 FROM php:8.4-apache AS base
 
+# Autorités de certification de l'entreprise (proxy qui inspecte le HTTPS) : à déposer dans docker/certs/
+# au format PEM. Indispensable avant tout téléchargement HTTPS (curl, pecl, composer). Voir docker/certs/README.md
+COPY docker/certs/ /tmp/calipso-certs/
+RUN set -e; n=0; \
+    for f in /tmp/calipso-certs/*.crt /tmp/calipso-certs/*.cer /tmp/calipso-certs/*.pem; do \
+        [ -f "$f" ] || continue; \
+        if grep -q "BEGIN CERTIFICATE" "$f"; then \
+            cp "$f" "/usr/local/share/ca-certificates/calipso-$(basename "${f%.*}").crt"; n=$((n+1)); \
+        else \
+            echo "ERREUR : $f n'est pas au format PEM/Base64 (exporter en « X.509 encodé en base 64 »)" >&2; exit 1; \
+        fi; \
+    done; \
+    rm -rf /tmp/calipso-certs; \
+    if [ "$n" -gt 0 ]; then update-ca-certificates; echo "Calipso : $n certificat(s) d'autorité ajouté(s)"; fi
+
 # Extensions PHP : intl (normalisation des textes), opcache, zip (Composer),
 # pdo_mysql (base MariaDB des réglages du back-office)
 RUN apt-get update \
