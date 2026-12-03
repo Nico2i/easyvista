@@ -32,19 +32,12 @@ RUN apt-get update \
 # Pilote SQL Server, pour lire la base EasyVista (questionnaires des services, EASYVISTA_DATABASE_URL) :
 #   $env:WITH_SQLSRV=1; docker compose up -d --build
 # Installe le pilote ODBC Microsoft (msodbcsql18) : construire avec cette option vaut acceptation
-# de sa licence (https://aka.ms/odbc18eula).
+# de sa licence (https://aka.ms/odbc18eula). Derrière un proxy qui inspecte le HTTPS : certificat de
+# l'autorité dans docker/certs/, ou en dernier recours INSECURE_DOWNLOADS=1 (voir docker/install-sqlsrv.sh).
 ARG WITH_SQLSRV=0
-RUN if [ "$WITH_SQLSRV" = "1" ]; then \
-        apt-get update \
-        && apt-get install -y --no-install-recommends gnupg curl unixodbc-dev \
-        && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg \
-        && curl -fsSL "https://packages.microsoft.com/config/debian/$(. /etc/os-release && echo "$VERSION_ID")/prod.list" > /etc/apt/sources.list.d/mssql-release.list \
-        && apt-get update \
-        && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18 \
-        && pecl install sqlsrv pdo_sqlsrv \
-        && docker-php-ext-enable sqlsrv pdo_sqlsrv \
-        && rm -rf /var/lib/apt/lists/* /tmp/pear; \
-    fi
+ARG INSECURE_DOWNLOADS=0
+COPY --chmod=755 docker/install-sqlsrv.sh /usr/local/bin/calipso-install-sqlsrv
+RUN if [ "$WITH_SQLSRV" = "1" ]; then INSECURE_DOWNLOADS="$INSECURE_DOWNLOADS" calipso-install-sqlsrv; fi
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

@@ -161,6 +161,10 @@ Chaque service a le formulaire de son **questionnaire EasyVista** (celui de son 
    EASYVISTA_DATABASE_SCHEMA=50004
    ```
 3. Derrière un proxy qui inspecte le HTTPS (erreur « SSL certificate problem » de `curl` ou `pecl` pendant la construction) : déposer le certificat de l'autorité racine de l'entreprise, au format Base64, dans `docker/certs/` (voir `docker/certs/README.md`). Il est ajouté aux autorités de confiance de l'image. Si le proxy doit être déclaré, le renseigner dans Docker Desktop (Settings › Resources › Proxies) : il est alors transmis aux constructions.
+   La construction affiche l'autorité qui signe le certificat présenté pour `packages.microsoft.com` et `pecl.php.net` (« issuer: ») : c'est elle qu'il faut exporter. En **dernier recours**, `INSECURE_DOWNLOADS=1` désactive la vérification HTTPS pour ces seuls téléchargements (les paquets Microsoft restent vérifiés par leur signature, mais leur clé est alors téléchargée sans vérification) :
+   ```powershell
+   $env:WITH_SQLSRV=1; $env:INSECURE_DOWNLOADS=1; docker compose up -d --build
+   ```
 4. Le pilote PHP SQL Server : avec Docker, construire l'image avec `WITH_SQLSRV=1` (cela installe le pilote ODBC Microsoft et vaut acceptation de sa licence) ; sans Docker, les « Microsoft Drivers for PHP for SQL Server » :
    ```powershell
    $env:WITH_SQLSRV=1; docker compose up -d --build
