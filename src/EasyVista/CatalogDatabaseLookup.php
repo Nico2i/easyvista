@@ -41,6 +41,28 @@ class CatalogDatabaseLookup
         return '' !== $parent ? $this->find('c.TITLE_FR = :value AND p.SD_CATALOG_PATH_FR LIKE :parent', $name, true, $parent.'%') : null;
     }
 
+    /**
+     * Toutes les entrées portant cet intitulé, terminées comprises (diagnostic).
+     *
+     * @return list<array{id: string, code: string, guid: string, end: string}>
+     */
+    public function rowsByTitle(string $title): array
+    {
+        $rows = $this->db->connection()->createQueryBuilder()
+            ->select('c.SD_CATALOG_ID', 'c.CODE', 'c.CATALOG_GUID', 'c.END_DATE')
+            ->from($this->db->table('SD_CATALOG'), 'c')
+            ->where('c.TITLE_FR = :title')
+            ->setParameter('title', $title)
+            ->orderBy('c.SD_CATALOG_ID', 'DESC')
+            ->fetchAllAssociative();
+
+        return array_map(static function (array $r): array {
+            $r = array_change_key_case($r, \CASE_UPPER);
+
+            return ['id' => (string) $r['SD_CATALOG_ID'], 'code' => trim((string) $r['CODE']), 'guid' => (string) $r['CATALOG_GUID'], 'end' => (string) $r['END_DATE']];
+        }, $rows);
+    }
+
     private function find(string $where, string $value, bool $withPath = false, ?string $parent = null): ?CatalogRef
     {
         if (!$this->db->isConfigured()) {

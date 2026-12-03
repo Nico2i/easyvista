@@ -73,6 +73,26 @@ final class HttpEasyVistaClientTest extends TestCase
         self::assertFalse($r['workflow_start']);
     }
 
+    public function testGuidRefusedWithBracesIsRetriedWithoutAndErrorsNameTheEndpoint(): void
+    {
+        $guids = [];
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use (&$guids) {
+            $guids[] = json_decode($options['body'], true)['requests'][0]['Catalog_GUID'];
+
+            return new JsonMockResponse(['error' => 'Catalog not found'], ['http_code' => 404]);
+        }, 'https://ev.example/api/v1/50004/');
+
+        try {
+            (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->createTicket(new NewTicket(
+                NewTicket::REQUEST, '', 'Demander une dérogation Firewall', 'x', 'MARTIN Camille', catalogGuid: '{6F1C2E3A-0000-4000-8000-00000000FW01}',
+            ));
+            self::fail('404 attendu');
+        } catch (EasyVistaException $e) {
+            self::assertSame('Élément introuvable dans EasyVista (POST /requests : Catalog not found).', $e->getMessage());
+        }
+        self::assertSame(['{6F1C2E3A-0000-4000-8000-00000000FW01}', '6F1C2E3A-0000-4000-8000-00000000FW01'], $guids);
+    }
+
     public function testListTicketsMapsStatuses(): void
     {
         $url = '';

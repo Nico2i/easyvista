@@ -271,7 +271,16 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         }
         $payload['workflow_start'] = $ticket->startWorkflow ?? (bool) ($this->easyvistaOptions['lancer_workflow'] ?? true);
 
-        $response = $this->request('POST', 'requests', ['json' => ['requests' => [$payload]]]);
+        try {
+            $response = $this->request('POST', 'requests', ['json' => ['requests' => [$payload]]]);
+        } catch (EasyVistaException $e) {
+            // GUID refusé avec accolades (format de la base) : nouvel essai sans accolades (format des exemples de l'API)
+            if (404 !== $e->getStatusCode() || !isset($payload['Catalog_GUID']) || !str_starts_with($payload['Catalog_GUID'], '{')) {
+                throw $e;
+            }
+            $payload['Catalog_GUID'] = trim($payload['Catalog_GUID'], '{}');
+            $response = $this->request('POST', 'requests', ['json' => ['requests' => [$payload]]]);
+        }
         $data = $this->decode($response);
         $href = (string) ($data['HREF'] ?? $data['href'] ?? ($response->getHeaders(false)['location'][0] ?? ''));
         $number = basename(parse_url($href, \PHP_URL_PATH) ?: $href);
@@ -939,7 +948,7 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
                 401 === $status => 'EasyVista a refusé l\'authentification du portail (identifiants ou jeton invalides).',
                 // 403 : le compte est reconnu mais son profil n'autorise pas cet endpoint
                 403 === $status => sprintf('Le profil du compte API n\'autorise pas %s (HTTP 403%s).', $endpoint, '' !== trim($detail) ? ' : '.mb_substr(trim($detail), 0, 120) : ''),
-                404 === $status => 'Élément introuvable dans EasyVista.',
+                404 === $status => sprintf('Élément introuvable dans EasyVista (%s%s).', $endpoint, '' !== trim($detail) ? ' : '.mb_substr(trim($detail), 0, 160) : ''),
                 default => sprintf('EasyVista a renvoyé une erreur (%d) sur %s.', $status, $endpoint),
             };
             throw new EasyVistaException($message, $status);

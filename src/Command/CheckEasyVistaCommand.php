@@ -30,6 +30,7 @@ final class CheckEasyVistaCommand extends Command
         private readonly \App\EasyVista\EasyVistaDatabase $database,
         private readonly \App\Questionnaire\QuestionnaireProviderInterface $questionnaires,
         private readonly \App\Questionnaire\DatabaseQuestionnaireProvider $databaseQuestionnaires,
+        private readonly \App\EasyVista\CatalogDatabaseLookup $catalogLookup,
     ) {
         parent::__construct();
     }
@@ -183,6 +184,18 @@ final class CheckEasyVistaCommand extends Command
             return false;
         }
         if ($this->database->isConfigured()) {
+            // Entrées du catalogue portant cet intitulé, et ce qui part dans POST /requests (CODE, sinon GUID)
+            $rows = [];
+            foreach ($this->catalogLookup->rowsByTitle($service->title) as $r) {
+                $rows[] = [$r['id'], '' !== $r['code'] ? $r['code'] : '—', $r['guid'], '' !== $r['end'] ? $r['end'] : '—'];
+            }
+            $io->writeln('Entrées SD_CATALOG portant cet intitulé :');
+            [] !== $rows ? $io->table(['SD_CATALOG_ID', 'CODE', 'CATALOG_GUID', 'END_DATE'], $rows) : $io->writeln('  <error>aucune</error>');
+            try {
+                $io->writeln(sprintf('Envoyé à POST /requests : <info>%s</info>', $this->codes->forService($service->title, $service->code)->label()));
+            } catch (\Throwable $e) {
+                $io->writeln('<error>'.$e->getMessage().'</error>');
+            }
             $c = $this->databaseQuestionnaires->candidates($service);
             $io->writeln(sprintf(
                 'SD_CATALOG_ID %s · questionnaire propre au service : %s · du workflow pour ce service : %s · du workflow : %s → retenu : <info>%s</info>',
