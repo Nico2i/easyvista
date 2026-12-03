@@ -3,18 +3,22 @@
 namespace App\EasyVista;
 
 use App\Catalog\Model\IncidentSubject;
+use App\EasyVista\Dto\CatalogRef;
 use App\EasyVista\Exception\CatalogCodeNotFoundException;
 use App\Text\TextNormalizer;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
 /**
- * Retrouve le code catalogue EasyVista (Catalog_Code de POST /requests) d'un sujet d'incident ou d'un service.
+ * Retrouve l'entrée du catalogue EasyVista (Catalog_Code ou Catalog_GUID de POST /requests)
+ * d'un sujet d'incident ou d'un service.
  *
  * Ordre de recherche :
  *  1. code présent dans data/catalogue.json (colonne code de l'export CSV) ;
- *  2. table data/catalog-codes.json produite par « php bin/console calipso:catalogue:sync-codes » ;
- *  3. interrogation de l'API (GET /catalog-requests), mise en cache 24 h.
+ *  2. base EasyVista en lecture seule, si EASYVISTA_DATABASE_URL est renseignée : CODE, ou CATALOG_GUID
+ *     pour les services sans code ;
+ *  3. table data/catalog-codes.json produite par « php bin/console calipso:catalogue:sync-codes » ;
+ *  4. interrogation de l'API (GET /catalog-requests), mise en cache 24 h.
  */
 class CatalogCodeResolver
 {
@@ -27,6 +31,7 @@ class CatalogCodeResolver
         private readonly CacheInterface $cache,
         private readonly string $codesFile,
         private readonly array $easyvistaOptions,
+        private readonly ?CatalogDatabaseLookup $database = null,
     ) {
     }
 
@@ -36,12 +41,12 @@ class CatalogCodeResolver
     }
 
     /** @throws CatalogCodeNotFoundException */
-    public function forIncident(?IncidentSubject $subject): string
+    public function forIncident(?IncidentSubject $subject): CatalogRef
     {
         if (null === $subject) {
             $default = (string) ($this->easyvistaOptions['code_incident_defaut'] ?? '');
             if ('' !== $default) {
-                return $default;
+                return new CatalogRef($default);
             }
 
             return $this->lookup('Sujet par défaut', $this->incidentPrefix().'/Sujet par défaut');
@@ -51,26 +56,34 @@ class CatalogCodeResolver
     }
 
     /** @throws CatalogCodeNotFoundException */
-    public function forService(string $title, ?string $knownCode = null): string
+    public function forService(string $title, ?string $knownCode = null): CatalogRef
     {
         if (null !== $knownCode && '' !== $knownCode) {
-            return $knownCode;
+            return new CatalogRef($knownCode);
         }
         if ('Demande générique' === $title && '' !== (string) ($this->easyvistaOptions['code_demande_generique'] ?? '')) {
-            return (string) $this->easyvistaOptions['code_demande_generique'];
+            return new CatalogRef((string) $this->easyvistaOptions['code_demande_generique']);
         }
 
         return $this->lookup($title, null);
     }
 
-    private function lookup(string $title, ?string $path): string
+    private function lookup(string $title, ?string $path): CatalogRef
     {
+        // Base EasyVista : la source la plus sûre (trouve aussi les services sans CODE, par leur GUID)
+        if ($this->database?->isAvailable()) {
+            $ref = null !== $path ? $this->database->byPath($path, $title) : $this->database->byTitle($title);
+            if (null !== $ref && !$ref->isEmpty()) {
+                return $ref;
+            }
+        }
+
         $codes = $this->codes();
         if (null !== $path && isset($codes['paths'][TextNormalizer::key($path)])) {
-            return $codes['paths'][TextNormalizer::key($path)];
+            return new CatalogRef($codes['paths'][TextNormalizer::key($path)]);
         }
         if (null === $path && isset($codes['titles'][TextNormalizer::key($title)])) {
-            return $codes['titles'][TextNormalizer::key($title)];
+            return new CatalogRef($codes['titles'][TextNormalizer::key($title)]);
         }
 
         $cacheKey = 'calipso_code_'.($this->client->isMock() ? 'mock_' : 'api_').md5(($path ?? '').'|'.$title);
@@ -82,10 +95,14 @@ class CatalogCodeResolver
         });
 
         if ('' === $code) {
-            throw new CatalogCodeNotFoundException(sprintf('« %s » n\'est pas trouvé dans le catalogue EasyVista.', $path ?? $title));
+            throw new CatalogCodeNotFoundException(sprintf(
+                '« %s » n\'est pas trouvé dans le catalogue EasyVista%s.',
+                $path ?? $title,
+                $this->database?->isAvailable() ? '' : ' (renseigner EASYVISTA_DATABASE_URL permet de le retrouver même sans code catalogue)',
+            ));
         }
 
-        return $code;
+        return new CatalogRef($code);
     }
 
     /** @return array{titles: array<string, string>, paths: array<string, string>} */

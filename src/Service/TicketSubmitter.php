@@ -67,9 +67,10 @@ class TicketSubmitter
         $lines[] = '(Envoyé depuis Calipso)';
 
         $title = ($subject ? $subject->name.' : ' : '').self::firstLine($description);
+        $catalog = $this->codes->forIncident($subject);
         $ticket = new NewTicket(
             NewTicket::INCIDENT,
-            $this->codes->forIncident($subject),
+            $catalog->code,
             $title,
             implode("\n", $lines),
             $for->name,
@@ -77,6 +78,7 @@ class TicketSubmitter
             $user->employee,
             $this->urgency($gene),
             $subject ? $subject->name : 'Problème à qualifier',
+            catalogGuid: $catalog->guid,
         );
 
         return $this->send($ticket, $subject ? $subject->name : 'Problème à qualifier', '', $file);
@@ -116,9 +118,10 @@ class TicketSubmitter
         }
         $lines[] = '(Envoyé depuis Calipso)';
 
+        $catalog = $this->codes->forService($service->title, $service->code);
         $ticket = new NewTicket(
             NewTicket::REQUEST,
-            $this->codes->forService($service->title, $service->code),
+            $catalog->code,
             $service->title,
             implode("\n", $lines),
             $for->name,
@@ -127,6 +130,7 @@ class TicketSubmitter
             subject: $service->title,
             // Avec un questionnaire : le workflow ne démarre qu'une fois les réponses enregistrées
             startWorkflow: null !== $questionnaire && null !== $answers ? false : null,
+            catalogGuid: $catalog->guid,
         );
 
         if (null === $questionnaire || null === $answers) {
@@ -213,15 +217,17 @@ class TicketSubmitter
         }
         $lines[] = '(Envoyé depuis Calipso)';
 
+        $catalog = $this->codes->forService($title);
         $ticket = new NewTicket(
             NewTicket::REQUEST,
-            $this->codes->forService($title),
+            $catalog->code,
             $title,
             implode("\n", $lines),
             $for->name,
             $for->email,
             $user->employee,
             subject: $title,
+            catalogGuid: $catalog->guid,
         );
 
         return $this->send($ticket, $title, '', null);

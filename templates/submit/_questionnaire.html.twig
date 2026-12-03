@@ -49,11 +49,9 @@
                     {% else %}
                         {# text, et types que le portail ne sait pas encore afficher (sql, grid) : texte libre #}
                         <input class="input" type="text" id="{{ id }}" name="{{ name }}" value="{{ value }}" {{ q.mandatory ? 'required' }} maxlength="4000">
-                        {% if not q.isSupported %}<div class="help">Saisie libre : ce type de question ({{ q.type }}) sera repris dans la description de la demande.</div>{% endif %}
                     {% endif %}
                 {% endif %}
                 {% if errors[q.id] is defined %}<div class="ed-error" role="alert">{{ errors[q.id] }}</div>{% endif %}
-                <div class="tag"><i class="dem">Q{{ q.id }}</i>{{ q.type }}{% if not q.restSupported %} · réponse non modifiable par l'API, reprise dans la description{% endif %}</div>
             </div>
         {% endfor %}
     </fieldset>

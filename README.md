@@ -134,6 +134,8 @@ Un test de bout en bout conseillé : créer un incident et une demande depuis le
 
 Chaque service a le formulaire de son **questionnaire EasyVista** (celui de son workflow), avec ses sections, l'ordre des questions, les champs obligatoires, les valeurs par défaut et les conditions d'affichage. Les services sans questionnaire gardent le formulaire générique.
 
+Un questionnaire en **plusieurs sections** devient un **assistant** : une étape par section, puis « Vérification et envoi » (récapitulatif des réponses avec « Modifier », bénéficiaire, informations complémentaires, pièce jointe). Chaque étape est contrôlée avant de passer à la suivante ; si le serveur refuse une réponse, l'assistant rouvre l'étape concernée. Sans JavaScript, tout le formulaire s'affiche sur une page.
+
 **Lecture** : l'API ne dit pas quel questionnaire utilise un service. Calipso lit donc la **base EasyVista en lecture seule** (Doctrine DBAL, SQL Server) :
 
 - service (`SD_CATALOG`) → questionnaire, par priorité : propre au service (`SD_QUESTION_LIST_OVERLOAD`), du workflow pour ce service (`SD_WORKFLOW_QUESTIONNAIRE`), du workflow (`SD_WORKFLOW.QUESTION_LIST_ID`) ;
@@ -149,6 +151,8 @@ Chaque service a le formulaire de son **questionnaire EasyVista** (celui de son 
 | `comment`, `system` | titre ou consigne, séparateur |
 | `document` | fichier, joint à la demande |
 | `sql`, `grid` | saisie libre (reprise dans la description) |
+
+**Entrée du catalogue** : avec la base EasyVista, le service est retrouvé par son intitulé (`SD_CATALOG.TITLE_FR`) et le sujet d'incident par son chemin (`SD_CATALOG_PATH`), entrées terminées exclues. La demande est créée avec `Catalog_Code` s'il existe, sinon avec `Catalog_GUID` : beaucoup de services n'ont pas de code.
 
 **Écriture** (API) : la demande est créée **sans démarrer le workflow**, chaque réponse est enregistrée (`POST /questions-result/{id interne}/{question}`, ou `PUT` si la ligne existe), puis le workflow démarre (`PUT /requests/{rfc}/workflowstart`), pour que validations et notifications voient les réponses. Toutes les réponses sont aussi **recopiées dans la description**, section par section : les questions que l'API refuse (`IS_REST_SUPPORTED = 0`) y figurent quand même. Les champs de réponse par type (`RESULT`, `RESULT_DATE`…) se règlent dans le back-office, page EasyVista. **À VÉRIFIER** sur une première demande réelle.
 

@@ -102,6 +102,7 @@ class MockEasyVistaClient implements EasyVistaClientInterface
             'label' => '' !== $ticket->subject ? $ticket->subject : $ticket->title,
             'title' => $ticket->title,
             'code' => $ticket->catalogCode,
+            'guid' => $ticket->catalogGuid,
             'recipient' => $ticket->recipientName,
             'requestor' => $ticket->requestor?->login,
             'urgency' => $ticket->urgencyId,

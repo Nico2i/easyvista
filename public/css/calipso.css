@@ -468,3 +468,29 @@ textarea.input.ed-area{min-height:44px}
 .qn-check input,.qn-radio input{width:18px;height:18px;accent-color:var(--accent);flex:none}
 .qn-radios{display:flex;flex-wrap:wrap;gap:8px 20px}
 .qn-q .lbl{align-self:flex-start;text-align:left}
+
+/* --- Assistant étape par étape (questionnaire en plusieurs sections) --- */
+.wz-steps{list-style:none;margin:0;padding:0;display:flex;gap:0;counter-reset:wz}
+.wz-steps li{flex:1;display:flex;align-items:center;gap:10px;position:relative;padding:4px 10px 4px 0;color:var(--muted);font-size:14px;min-width:0}
+.wz-steps li:not(:last-child)::after{content:"";flex:1;height:2px;background:var(--line);min-width:16px}
+.wz-num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);background:var(--surface);font-weight:700;font-variant-numeric:tabular-nums}
+.wz-label{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wz-steps li.cur{color:var(--ink)}
+.wz-steps li.cur .wz-num{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.wz-steps li.done .wz-num{border-color:var(--accent);color:var(--accent)}
+.wz-steps li.done::after{background:var(--accent)}
+.wz-steps li.reachable{cursor:pointer}
+.wz-steps li.reachable:hover .wz-label{color:var(--accent);text-decoration:underline}
+.wz-on .qn-section[hidden],.wz-on .wz-final[hidden]{display:none}
+.wz-final{display:flex;flex-direction:column;gap:18px}
+form:not(.wz-on) .wz-final{border:0;padding:0}
+.wz-title{font-size:20px}
+.wz-recap{display:flex;flex-direction:column;gap:12px}
+.wz-recap-section{background:var(--sunk);border-radius:10px;padding:12px 14px}
+.wz-recap-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.wz-recap-head h3{font-size:15px}
+.wz-recap dl{display:grid;grid-template-columns:minmax(140px,max-content) minmax(0,1fr);gap:4px 16px;margin:0;font-size:14px}
+.wz-recap dt{color:var(--muted)}
+.wz-recap dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.wz-caption{margin:-8px 0 0;color:var(--muted);font-size:14px;font-weight:700}
+@media (max-width:640px){.wz-label{display:none}.wz-recap dl{grid-template-columns:minmax(0,1fr)}.wz-recap dt{margin-top:6px}}

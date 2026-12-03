@@ -22,6 +22,8 @@ final class NewTicket
         public readonly string $subject = '',
         /** null : réglage « lancer_workflow » ; false : démarrage plus tard (après les réponses au questionnaire) */
         public readonly ?bool $startWorkflow = null,
+        /** CATALOG_GUID ({…}), envoyé à la place de Catalog_Code quand le service n'a pas de code */
+        public readonly string $catalogGuid = '',
     ) {
     }
 }

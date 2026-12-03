@@ -2,11 +2,14 @@
 {% import '_partials/macros.html.twig' as ui %}
 {% block title %}{{ service.title }} · {{ parent() }}{% endblock %}
 {% set familyLabel = family.libelle ?? 'Demande' %}
+{# Questionnaire en plusieurs sections : assistant étape par étape (une section par étape, puis vérification et envoi) #}
+{% set wizard = questionnaire and questionnaire.sections|length > 1 %}
 
 {% block body %}
 <div class="crumb"><a href="{{ path('app_home') }}">← Accueil</a><span>/</span>{% if family %}<a href="{{ path('app_catalogue', {famille: service.family}) }}">{{ familyLabel }}</a>{% else %}<span>{{ familyLabel }}</span>{% endif %}</div>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
-<form class="formcard" method="post" action="{{ path('app_request') }}" enctype="multipart/form-data">
+<form class="formcard" method="post" action="{{ path('app_request') }}" enctype="multipart/form-data"
+      {% if wizard %}data-wizard data-wizard-start="{{ wizardStart }}"{% endif %}>
     <input type="hidden" name="_token" value="{{ csrf_token('request') }}">
     <input type="hidden" name="service" value="{{ service.title }}">
     <div><div class="eyebrow">{{ familyLabel }}</div><h1>{{ service.title }}</h1></div>
@@ -15,27 +18,53 @@
         {% if service.validator %}<span>Validée par&nbsp;: <b>{{ service.validator }}</b></span>{% endif %}
     </div>
 
-    {{ ui.beneficiary(form, app.user) }}
-
-    {% if service.maxQuantity > 0 %}
-        <div class="field"><label for="qty">Quantité <span class="help">(maximum {{ service.maxQuantity }})</span></label>
-            <input class="input" id="qty" name="quantite" type="number" min="1" max="{{ service.maxQuantity }}" value="{{ form.quantite ?? 1 }}" style="max-width:140px"></div>
+    {% if wizard %}
+        <ol class="wz-steps" data-wizard-steps hidden>
+            {% for section in questionnaire.sections %}<li><span class="wz-num">{{ loop.index }}</span><span class="wz-label">{{ section.title ?: 'Étape ' ~ loop.index }}</span></li>{% endfor %}
+            <li><span class="wz-num">{{ questionnaire.sections|length + 1 }}</span><span class="wz-label">Vérification et envoi</span></li>
+        </ol>
+        <p class="wz-caption" data-wizard-caption aria-live="polite" hidden></p>
+    {% else %}
+        {{ ui.beneficiary(form, app.user) }}
     {% endif %}
 
     {% if questionnaire %}
-        {% if qErrors %}<div class="alert error" role="alert">Vérifiez {{ qErrors|length > 1 ? 'les ' ~ qErrors|length ~ ' réponses signalées' : 'la réponse signalée' }} ci-dessous.</div>{% endif %}
+        {% if qErrors %}<div class="alert error" role="alert">Vérifiez {{ qErrors|length > 1 ? 'les ' ~ qErrors|length ~ ' réponses signalées' : 'la réponse signalée' }}.</div>{% endif %}
         {{ include('submit/_questionnaire.html.twig') }}
-        <div class="field"><label for="desc">Informations complémentaires <span class="help">(facultatif)</span></label>
-            <textarea class="input" id="desc" name="precisions">{{ form.precisions ?? '' }}</textarea></div>
-    {% else %}
-        <div class="field"><label for="desc">Précisions utiles</label>
-            <div class="help">Contexte, date souhaitée, lieu…{% if service.title == 'Demande générique' %} Décrivez votre besoin le plus précisément possible.{% endif %}</div>
-            <textarea class="input" id="desc" name="precisions" {{ service.title == 'Demande générique' ? 'required' }}>{{ form.precisions ?? '' }}</textarea></div>
     {% endif %}
 
-    {{ ui.attachment(maxFileMb) }}
+    {# Dernière étape de l'assistant, ou suite du formulaire simple #}
+    <div class="{{ wizard ? 'qn-section wz-final' }}" data-wizard-final>
+        {% if wizard %}
+            <h2 class="wz-title">Vérification et envoi</h2>
+            <div class="wz-recap" data-wizard-recap></div>
+            {{ ui.beneficiary(form, app.user) }}
+        {% endif %}
 
-    <div class="summary">→ EasyVista : Demande de service · Service = {{ service.title }}{% if service.validator %} · Validation = {{ service.validator }}{% endif %}{% if questionnaire %} · Questionnaire {{ questionnaire.id }} ({{ questionnaireSource }}) : réponses par POST /questions-result, puis démarrage du workflow{% endif %}</div>
-    <div class="actions-bar"><a class="btn" href="{{ path('app_home') }}">Annuler</a><button class="btn primary big">Envoyer la demande</button></div>
+        {% if service.maxQuantity > 0 %}
+            <div class="field"><label for="qty">Quantité <span class="help">(maximum {{ service.maxQuantity }})</span></label>
+                <input class="input" id="qty" name="quantite" type="number" min="1" max="{{ service.maxQuantity }}" value="{{ form.quantite ?? 1 }}" style="max-width:140px"></div>
+        {% endif %}
+
+        {% if questionnaire %}
+            <div class="field"><label for="desc">Informations complémentaires <span class="help">(facultatif)</span></label>
+                <textarea class="input" id="desc" name="precisions">{{ form.precisions ?? '' }}</textarea></div>
+        {% else %}
+            <div class="field"><label for="desc">Précisions utiles</label>
+                <div class="help">Contexte, date souhaitée, lieu…{% if service.title == 'Demande générique' %} Décrivez votre besoin le plus précisément possible.{% endif %}</div>
+                <textarea class="input" id="desc" name="precisions" {{ service.title == 'Demande générique' ? 'required' }}>{{ form.precisions ?? '' }}</textarea></div>
+        {% endif %}
+
+        {{ ui.attachment(maxFileMb) }}
+
+        <div class="summary">→ EasyVista : Demande de service · Service = {{ service.title }}{% if service.validator %} · Validation = {{ service.validator }}{% endif %}{% if questionnaire %} · Questionnaire {{ questionnaire.id }} ({{ questionnaireSource }}) : réponses par POST /questions-result, puis démarrage du workflow{% endif %}</div>
+    </div>
+
+    <div class="actions-bar" data-wizard-nav>
+        <a class="btn" href="{{ path('app_home') }}">Annuler</a>
+        <button type="button" class="btn" data-wizard-prev hidden>← Précédent</button>
+        <button type="button" class="btn primary big" data-wizard-next hidden>Suivant →</button>
+        <button class="btn primary big" data-wizard-submit>Envoyer la demande</button>
+    </div>
 </form>
 {% endblock %}

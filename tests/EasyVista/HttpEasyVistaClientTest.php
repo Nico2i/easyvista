@@ -54,6 +54,25 @@ final class HttpEasyVistaClientTest extends TestCase
         self::assertStringContainsString('Ligne &lt;2&gt;', $r['Description']);
     }
 
+    public function testServiceWithoutCodeIsCreatedWithItsGuid(): void
+    {
+        $body = [];
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use (&$body) {
+            $body = json_decode($options['body'], true);
+
+            return new JsonMockResponse(['HREF' => 'https://ev.example/api/v1/50004/requests/S261203_000001'], ['http_code' => 201]);
+        }, 'https://ev.example/api/v1/50004/');
+
+        (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->createTicket(new NewTicket(
+            NewTicket::REQUEST, '', 'Demander une dérogation Firewall', 'x', 'MARTIN Camille', startWorkflow: false, catalogGuid: '{6F1C2E3A-0000-4000-8000-00000000FW01}',
+        ));
+
+        $r = $body['requests'][0];
+        self::assertArrayNotHasKey('Catalog_Code', $r);
+        self::assertSame('{6F1C2E3A-0000-4000-8000-00000000FW01}', $r['Catalog_GUID']);
+        self::assertFalse($r['workflow_start']);
+    }
+
     public function testListTicketsMapsStatuses(): void
     {
         $url = '';

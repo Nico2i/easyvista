@@ -251,7 +251,9 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
     public function createTicket(NewTicket $ticket): string
     {
         $payload = array_filter([
+            // Code catalogue, ou GUID pour les services qui n'ont pas de code
             'Catalog_Code' => $ticket->catalogCode,
+            'Catalog_GUID' => '' === $ticket->catalogCode ? $ticket->catalogGuid : '',
             'TITLE' => mb_substr($ticket->title, 0, 250),
             'Description' => nl2br(htmlspecialchars($ticket->description, \ENT_QUOTES)),
             'Recipient_Name' => $ticket->recipientName,
@@ -275,7 +277,7 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         if ('' === $number) {
             throw new EasyVistaException('EasyVista n\'a pas renvoyé le numéro de la demande créée.');
         }
-        $this->logger->info('EasyVista : {number} créé (catalogue {code})', ['number' => $number, 'code' => $ticket->catalogCode]);
+        $this->logger->info('EasyVista : {number} créé (catalogue {code})', ['number' => $number, 'code' => '' !== $ticket->catalogCode ? $ticket->catalogCode : $ticket->catalogGuid]);
 
         return $number;
     }

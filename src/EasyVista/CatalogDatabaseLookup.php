@@ -1,0 +1,78 @@
+<?php
+
+namespace App\EasyVista;
+
+use App\EasyVista\Dto\CatalogRef;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Retrouve une entrée du catalogue dans la base EasyVista (lecture seule) : CODE, ou à défaut CATALOG_GUID.
+ *  - service : par son intitulé (SD_CATALOG.TITLE_FR) ;
+ *  - sujet d'incident : par son chemin complet (SD_CATALOG_PATH.SD_CATALOG_PATH_FR), puis par son nom.
+ * Les entrées terminées (END_DATE passée) sont écartées.
+ */
+class CatalogDatabaseLookup
+{
+    public function __construct(
+        private readonly EasyVistaDatabase $db,
+        private readonly LoggerInterface $logger,
+    ) {
+    }
+
+    public function isAvailable(): bool
+    {
+        return $this->db->isConfigured();
+    }
+
+    public function byTitle(string $title): ?CatalogRef
+    {
+        return $this->find('c.TITLE_FR = :value', $title);
+    }
+
+    public function byPath(string $path, string $name): ?CatalogRef
+    {
+        $ref = $this->find('p.SD_CATALOG_PATH_FR = :value', $path, true);
+        if (null !== $ref) {
+            return $ref;
+        }
+        // Chemin enregistré autrement (avec ou sans le nom final) : le nom, sous le même chemin parent
+        $parent = substr($path, 0, (int) strrpos($path, '/'));
+
+        return '' !== $parent ? $this->find('c.TITLE_FR = :value AND p.SD_CATALOG_PATH_FR LIKE :parent', $name, true, $parent.'%') : null;
+    }
+
+    private function find(string $where, string $value, bool $withPath = false, ?string $parent = null): ?CatalogRef
+    {
+        if (!$this->db->isConfigured()) {
+            return null;
+        }
+        try {
+            $qb = $this->db->connection()->createQueryBuilder()
+                ->select('c.SD_CATALOG_ID', 'c.CODE', 'c.CATALOG_GUID')
+                ->from($this->db->table('SD_CATALOG'), 'c')
+                ->where($where)
+                ->andWhere('c.END_DATE IS NULL OR c.END_DATE > CURRENT_TIMESTAMP')
+                ->setParameter('value', $value)
+                ->orderBy('c.SD_CATALOG_ID', 'DESC')
+                ->setMaxResults(1);
+            if ($withPath) {
+                $qb->innerJoin('c', $this->db->table('SD_CATALOG_PATH'), 'p', 'p.SD_CATALOG_ID = c.SD_CATALOG_ID');
+            }
+            if (null !== $parent) {
+                $qb->setParameter('parent', $parent);
+            }
+            $row = $qb->fetchAssociative();
+        } catch (\Throwable $e) {
+            $this->logger->error('Catalogue EasyVista illisible en base : {message}', ['message' => $e->getMessage()]);
+
+            return null;
+        }
+        if (false === $row) {
+            return null;
+        }
+        $row = array_change_key_case($row, \CASE_UPPER);
+        $code = trim((string) ($row['CODE'] ?? ''));
+
+        return '' !== $code ? new CatalogRef($code) : CatalogRef::fromGuid((string) ($row['CATALOG_GUID'] ?? ''));
+    }
+}

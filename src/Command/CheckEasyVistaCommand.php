@@ -122,14 +122,14 @@ final class CheckEasyVistaCommand extends Command
 
         $rows = [];
         try {
-            $rows[] = ['Sujet par défaut (incident)', $this->codes->forIncident(null)];
+            $rows[] = ['Sujet par défaut (incident)', $this->codes->forIncident(null)->label()];
         } catch (EasyVistaException $e) {
             $rows[] = ['Sujet par défaut (incident)', '<error>'.$e->getMessage().'</error>'];
             $ok = false;
         }
         foreach (\array_slice($this->catalog->incidents(), 0, 3) as $s) {
             try {
-                $rows[] = [$s->catalogPath($this->codes->incidentPrefix()), $this->codes->forIncident($s)];
+                $rows[] = [$s->catalogPath($this->codes->incidentPrefix()), $this->codes->forIncident($s)->label()];
             } catch (EasyVistaException $e) {
                 $rows[] = [$s->catalogPath($this->codes->incidentPrefix()), '<error>introuvable</error>'];
                 $ok = false;
@@ -137,7 +137,7 @@ final class CheckEasyVistaCommand extends Command
         }
         foreach (\array_slice(array_values($this->catalog->services()), 0, (int) $input->getOption('codes')) as $s) {
             try {
-                $rows[] = [$s->title, $this->codes->forService($s->title, $s->code)];
+                $rows[] = [$s->title, $this->codes->forService($s->title, $s->code)->label()];
             } catch (EasyVistaException $e) {
                 $rows[] = [$s->title, '<error>introuvable</error>'];
                 $ok = false;

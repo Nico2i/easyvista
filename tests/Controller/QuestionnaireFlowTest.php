@@ -33,6 +33,30 @@ final class QuestionnaireFlowTest extends WebTestCase
         self::assertSelectorTextContains('label[for="desc"]', 'Informations complémentaires');
     }
 
+    public function testMultiSectionQuestionnaireIsAWizardWithoutTechnicalLabels(): void
+    {
+        $this->client->request('GET', '/demande', ['service' => 'Demander une dérogation Firewall']);
+
+        self::assertSelectorExists('form[data-wizard][data-wizard-start="0"]');
+        self::assertSame(['Dérogation Firewall', 'Justification', 'Vérification et envoi'], $this->client->getCrawler()->filter('[data-wizard-steps] .wz-label')->each(static fn ($n) => $n->text()));
+        self::assertSelectorExists('[data-wizard-final] [data-wizard-recap]');
+        self::assertSelectorExists('[data-wizard-final] [data-beneficiary]', 'bénéficiaire à la dernière étape');
+        self::assertSelectorNotExists('.qn .tag', 'pas d\'identifiant ni de type de question dans l\'interface');
+        self::assertStringNotContainsString('system', (string) $this->client->getCrawler()->filter('.qn')->text());
+    }
+
+    public function testWizardReopensTheStepWithTheError(): void
+    {
+        $crawler = $this->client->request('GET', '/demande', ['service' => 'Demander une dérogation Firewall']);
+        $values = $crawler->filter('form.formcard')->form()->getPhpValues();
+        $values['q'][116] = '2026-12-15';
+        $values['q'][218] = '';
+        $this->client->request('POST', '/demande', $values);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('form[data-wizard-start="1"]', 'erreur dans la section « Justification »');
+    }
+
     public function testOtherServicesKeepTheGenericForm(): void
     {
         $this->client->request('GET', '/demande', ['service' => 'Demander un écran d\'ordinateur']);

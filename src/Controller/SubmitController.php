@@ -140,6 +140,7 @@ final class SubmitController extends AbstractController
             'questionnaireSource' => $this->questionnaires->source(),
             'qErrors' => $qErrors,
             'qValues' => $qValues,
+            'wizardStart' => $this->wizardStart($questionnaire, $qErrors, $error),
         ], new Response(status: null === $error && !$qErrors ? 200 : 422));
     }
 
@@ -211,6 +212,28 @@ final class SubmitController extends AbstractController
         $this->counters->reset($this->portalUser());
 
         return $this->redirectToRoute('app_sent', ['number' => $sent->number]);
+    }
+
+    /**
+     * Étape de l'assistant à afficher : la première section qui contient une erreur,
+     * la dernière étape (vérification et envoi) pour une autre erreur, sinon la première.
+     *
+     * @param array<int, string> $qErrors
+     */
+    private function wizardStart(?\App\Questionnaire\Model\Questionnaire $questionnaire, array $qErrors, ?string $error): int
+    {
+        if (null === $questionnaire || \count($questionnaire->sections) < 2) {
+            return 0;
+        }
+        foreach ($questionnaire->sections as $i => $section) {
+            foreach ($section['questions'] as $q) {
+                if (isset($qErrors[$q->id])) {
+                    return $i;
+                }
+            }
+        }
+
+        return null !== $error ? \count($questionnaire->sections) : 0;
     }
 
     private function portalUser(): PortalUser

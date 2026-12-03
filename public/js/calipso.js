@@ -461,8 +461,117 @@
     apply();
   }
 
+  /* ---- Assistant étape par étape : questionnaire en plusieurs sections ---- */
+  function initWizard() {
+    const form = $('form[data-wizard]');
+    if (!form) return;
+    const steps = [...$$('[data-questionnaire] > .qn-section', form), $('[data-wizard-final]', form)].filter(Boolean);
+    if (steps.length < 2) return;
+    const last = steps.length - 1;
+    const stepper = $('[data-wizard-steps]', form);
+    const items = stepper ? $$('li', stepper) : [];
+    const prev = $('[data-wizard-prev]', form), next = $('[data-wizard-next]', form), submit = $('[data-wizard-submit]', form);
+    const recap = $('[data-wizard-recap]', form);
+    const caption = $('[data-wizard-caption]', form);
+    let current = Math.min(Math.max(parseInt(form.dataset.wizardStart, 10) || 0, 0), last);
+    let reached = current;
+
+    form.noValidate = true; // validation faite étape par étape (les champs des étapes masquées ne sont pas focalisables)
+    form.classList.add('wz-on');
+    if (stepper) stepper.hidden = false;
+
+    const fieldsOf = step => $$('input, select, textarea', step)
+      .filter(el => !el.disabled && el.type !== 'hidden' && !el.closest('[data-q][hidden]'));
+    const validate = i => {
+      for (const el of fieldsOf(steps[i])) {
+        if (!el.checkValidity()) { show(i); el.reportValidity(); return false; }
+      }
+      return true;
+    };
+
+    function show(i) {
+      current = i;
+      reached = Math.max(reached, i);
+      steps.forEach((s, j) => { s.hidden = j !== i; });
+      items.forEach((li, j) => {
+        li.classList.toggle('done', j < i);
+        li.classList.toggle('cur', j === i);
+        li.classList.toggle('reachable', j <= reached && j !== i);
+        if (j === i) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+      });
+      if (caption) {
+        caption.hidden = false;
+        caption.textContent = `Étape ${i + 1} sur ${steps.length} · ${(($('.wz-label', items[i] || document) || {}).textContent || '').trim()}`;
+      }
+      prev.hidden = i === 0;
+      next.hidden = i === last;
+      submit.hidden = i !== last;
+      if (i === last) buildRecap();
+      form.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+
+    function answerOf(block) {
+      if (block.hidden || block.matches('.qn-comment, .qn-system') || $('.qn-comment, hr', block)) return null;
+      const label = ($('.lbl', block) || $('.qn-check span', block) || {}).textContent;
+      const radio = $('input[type=radio]:checked', block);
+      const box = $('input[type=checkbox]', block);
+      const select = $('select', block);
+      const file = $('input[type=file]', block);
+      let value = '';
+      if (radio) value = radio.closest('label').textContent.trim();
+      else if (box) value = box.checked ? 'Oui' : '';
+      else if (select) value = select.value ? select.options[select.selectedIndex].textContent.trim() : '';
+      else if (file) value = file.files.length ? file.files[0].name : '';
+      else {
+        const field = $('input:not([type=hidden]), textarea', block);
+        value = field ? field.value.trim() : '';
+        if (field && field.type === 'date' && value) value = value.split('-').reverse().join('/');
+        if (field && field.type === 'datetime-local' && value) { const [d, t] = value.split('T'); value = d.split('-').reverse().join('/') + ' ' + t; }
+      }
+      return value ? {label: (label || '').replace(/\*\s*$/, '').trim(), value} : null;
+    }
+
+    function buildRecap() {
+      if (!recap) return;
+      recap.innerHTML = steps.slice(0, last).map((step, i) => {
+        const title = ($('legend', step) || {}).textContent || `Étape ${i + 1}`;
+        const rows = $$('[data-q]', step).map(answerOf).filter(Boolean);
+        return `<section class="wz-recap-section"><div class="wz-recap-head"><h3>${esc(title)}</h3><button type="button" class="btn" data-wizard-goto="${i}">Modifier</button></div>`
+          + (rows.length ? `<dl>${rows.map(r => `<dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd>`).join('')}</dl>` : '<p class="help">Aucune réponse.</p>')
+          + '</section>';
+      }).join('');
+    }
+
+    next.addEventListener('click', () => { if (validate(current)) show(current + 1); });
+    prev.addEventListener('click', () => show(current - 1));
+    form.addEventListener('click', e => {
+      const goto = e.target.closest('[data-wizard-goto]');
+      if (goto) { show(parseInt(goto.dataset.wizardGoto, 10)); return; }
+      const li = e.target.closest('[data-wizard-steps] li');
+      if (li) {
+        const j = items.indexOf(li);
+        // Retour en arrière libre ; en avant seulement jusqu'à l'étape déjà atteinte, étapes validées
+        if (j < current || (j <= reached && steps.slice(current, j).every((_, k) => validate(current + k)))) show(j);
+      }
+    });
+    // Entrée dans un champ : étape suivante plutôt qu'envoi du formulaire
+    form.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && current < last && e.target.matches('input:not([type=submit]):not([type=button])')) {
+        e.preventDefault();
+        if (validate(current)) show(current + 1);
+      }
+    });
+    form.addEventListener('submit', e => {
+      for (let i = 0; i <= last; i++) {
+        if (!validate(i)) { e.preventDefault(); return; }
+      }
+    });
+    show(current);
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initQuestionnaire();
+    initWizard();
     initLogicToggle();
     initOrientation();
     initFilters();
