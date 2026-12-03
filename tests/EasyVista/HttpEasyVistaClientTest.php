@@ -273,4 +273,52 @@ final class HttpEasyVistaClientTest extends TestCase
 
         self::assertSame('S_ECRAN', (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->findCatalogCode("Demander un écran d'ordinateur"));
     }
+
+    public function testCatalogIsReadByPagesAndShrinksThePageOnMemoryError(): void
+    {
+        $calls = [];
+        $http = new MockHttpClient(function (string $method, string $url) use (&$calls) {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $q);
+            $calls[] = $q;
+            if (500 === (int) $q['max_rows']) {
+                return new JsonMockResponse(['error' => 'Not enough memory to run the API or display as much results.'], ['http_code' => 400]);
+            }
+            $start = (int) ($q['start'] ?? 0);
+            $records = [];
+            for ($i = $start; $i < min($start + 250, 300); ++$i) {
+                $records[] = ['HREF' => 'https://ev.example/api/v1/50004/catalog-requests/'.$i, 'CODE' => 0 === $i % 3 ? '' : 'C'.$i, 'TITLE_FR' => 'Service '.$i];
+            }
+
+            return new JsonMockResponse(['record_count' => (string) \count($records), 'total_record_count' => '300', 'records' => $records]);
+        }, 'https://ev.example/api/v1/50004/');
+
+        $entries = (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->listCatalogEntries();
+        $codes = array_column(iterator_to_array($entries, false), 'code');
+
+        self::assertSame(['500', '250', '250'], array_column($calls, 'max_rows'), 'page divisée par deux après l\'erreur mémoire');
+        self::assertSame('250', $calls[2]['start']);
+        self::assertCount(200, $codes, 'entrées sans code ignorées');
+        self::assertSame(['read' => 300, 'total' => 300], $entries->getReturn());
+    }
+
+    public function testCatalogFollowsNextLinkAndStopsWhenPagesRepeat(): void
+    {
+        $urls = [];
+        $http = new MockHttpClient(function (string $method, string $url) use (&$urls) {
+            $urls[] = $url;
+            $page = str_contains($url, 'page=2') ? 2 : 1;
+
+            return new JsonMockResponse([
+                'total_record_count' => '900',
+                'records' => [['HREF' => 'x/'.$page, 'CODE' => 'C'.$page, 'TITLE_FR' => 'T'.$page]],
+                // La page 2 renvoie encore le lien vers elle-même : pas de boucle infinie
+                'next' => ['HREF' => 'https://ev.example/api/v1/50004/catalog-requests?page=2'],
+            ]);
+        }, 'https://ev.example/api/v1/50004/');
+
+        $entries = (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->listCatalogEntries();
+        self::assertSame(['C1', 'C2'], array_column(iterator_to_array($entries, false), 'code'));
+        self::assertCount(3, $urls);
+        self::assertSame(['read' => 2, 'total' => 900], $entries->getReturn(), 'catalogue incomplet signalé');
+    }
 }

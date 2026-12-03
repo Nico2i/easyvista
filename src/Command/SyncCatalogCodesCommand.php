@@ -15,7 +15,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /**
  * Télécharge le catalogue EasyVista (GET /catalog-requests) et écrit data/catalog-codes.json :
  * la correspondance intitulé / chemin → code catalogue utilisée à la création des demandes.
- * À relancer quand le catalogue évolue.
+ * Lecture par pages (le serveur EasyVista manque de mémoire sur une requête unique). À relancer quand le catalogue évolue.
+ * Facultatif quand la base EasyVista est configurée : codes et GUID y sont lus directement.
  */
 #[AsCommand(name: 'calipso:catalogue:sync-codes', description: 'Récupère les codes catalogue depuis l\'API EasyVista')]
 final class SyncCatalogCodesCommand extends Command
@@ -40,7 +41,8 @@ final class SyncCatalogCodesCommand extends Command
         $paths = [];
         $n = 0;
         try {
-            foreach ($this->easyVista->listCatalogEntries() as $entry) {
+            $entries = $this->easyVista->listCatalogEntries();
+            foreach ($entries as $entry) {
                 ++$n;
                 if ('' !== $entry['title']) {
                     $titles[TextNormalizer::key($entry['title'])] ??= $entry['code'];
@@ -56,6 +58,12 @@ final class SyncCatalogCodesCommand extends Command
             $io->error($e->getMessage());
 
             return Command::FAILURE;
+        }
+
+        // Lecture par pages : signaler un catalogue incomplet (pagination non suivie par cette version d'EasyVista)
+        $info = $entries instanceof \Generator ? $entries->getReturn() : null;
+        if (\is_array($info) && $info['read'] < $info['total']) {
+            $io->warning(sprintf('Seules %d entrées sur %d ont pu être lues : la pagination de l\'API n\'a pas abouti. Les services absents seront retrouvés par la base EasyVista (EASYVISTA_DATABASE_URL) ou par l\'API au moment de la demande.', $info['read'], $info['total']));
         }
 
         file_put_contents($this->codesFile, json_encode([

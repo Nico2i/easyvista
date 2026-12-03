@@ -92,14 +92,16 @@ Les endpoints d'écriture (`POST /requests`, `/documents`, `/actions`) ne sont p
 
 ### 2.3 Récupérer les codes catalogue
 
-`POST /requests` attend un **`Catalog_Code`**. Calipso le retrouve dans cet ordre :
+`POST /requests` attend un **`Catalog_Code`** (ou, à défaut, un `Catalog_GUID`). Calipso le retrouve dans cet ordre :
 
 1. colonne code de l'export CSV (option `--colonne-code` de l'import, voir § 4) ;
-2. table `data/catalog-codes.json`, produite par :
+2. base EasyVista, si `EASYVISTA_DATABASE_URL` est renseignée : `CODE`, ou `CATALOG_GUID` pour les entrées sans code ;
+3. table `data/catalog-codes.json`, produite par la commande suivante (facultative quand la base est configurée) :
    ```powershell
    php bin/console calipso:catalogue:sync-codes
    ```
-3. à défaut, une recherche `GET /catalog-requests` à la volée (mise en cache 24 h).
+   Le catalogue est lu par pages de 500 entrées (moins si EasyVista répond « Not enough memory… ») ; la commande signale un catalogue incomplet ;
+4. à défaut, une recherche `GET /catalog-requests` à la volée (mise en cache 24 h).
 
 ### 2.4 Points à vérifier sur votre instance
 

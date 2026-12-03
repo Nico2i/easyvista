@@ -26,6 +26,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 class HttpEasyVistaClient implements EasyVistaClientInterface
 {
     private const EMPLOYEE_FIELDS = 'employee_id,last_name,e_mail,login,identification,phone_number,department_path,location_path';
+    private const CATALOG_PAGE_SIZE = 500;
+    private const CATALOG_PAGE_MIN = 50;
 
     /** @var list<array{search: string, count: int}> recherches d'agent effectuées (diagnostic) */
     private array $employeeSearches = [];
@@ -650,24 +652,85 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         return null !== $path ? $fallback : null;
     }
 
+    /**
+     * Le catalogue par pages : une seule requête (max_rows élevé) épuise la mémoire PHP du serveur EasyVista
+     * (HTTP 400 « Not enough memory… »). Page suivante par le lien renvoyé s'il y en a un, sinon par le paramètre
+     * « start » ; arrêt dès qu'une page n'apporte rien de nouveau. Taille de page divisée par deux sur une erreur 400.
+     * Valeur de retour du générateur : ['read' => entrées lues, 'total' => total annoncé par EasyVista].
+     */
     public function listCatalogEntries(): iterable
     {
         $lang = $this->lang();
-        $data = $this->getJson('catalog-requests', [
-            'max_rows' => 100000,
-            'fields' => sprintf('code,title_%s,catalog_request_path', $lang),
-        ]);
-        foreach ($data['records'] ?? [] as $record) {
-            $code = (string) self::field($record, 'CODE');
-            if ('' === $code) {
-                continue;
+        $size = self::CATALOG_PAGE_SIZE;
+        $base = ['fields' => sprintf('code,title_%s,catalog_request_path', $lang)];
+        $path = 'catalog-requests';
+        $query = $base + ['max_rows' => $size];
+        $seen = [];
+        $read = 0;
+        $total = null;
+        while (true) {
+            try {
+                $data = $this->getJson($path, $query);
+            } catch (EasyVistaException $e) {
+                if (400 === $e->getStatusCode() && 0 === $read && $size > self::CATALOG_PAGE_MIN) {
+                    $size = intdiv($size, 2);
+                    $query['max_rows'] = $size;
+                    continue;
+                }
+                throw $e;
             }
-            yield [
-                'code' => $code,
-                'title' => (string) self::field($record, 'TITLE_'.strtoupper($lang)),
-                'path' => (string) (self::field($record, 'CATALOG_REQUEST_PATH') ?? self::field($record, 'CATALOG_REQUESTS_PATH.SD_CATALOG_PATH_'.strtoupper($lang)) ?? ''),
-            ];
+            if (isset($data['total_record_count']) && is_numeric($data['total_record_count'])) {
+                $total ??= (int) $data['total_record_count'];
+            }
+            $records = \is_array($data['records'] ?? null) ? $data['records'] : [];
+            $new = 0;
+            foreach ($records as $record) {
+                $key = (string) (self::field($record, 'HREF') ?? json_encode($record));
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                ++$new;
+                ++$read;
+                $code = (string) self::field($record, 'CODE');
+                if ('' === $code) {
+                    continue;
+                }
+                yield [
+                    'code' => $code,
+                    'title' => (string) self::field($record, 'TITLE_'.strtoupper($lang)),
+                    'path' => (string) (self::field($record, 'CATALOG_REQUEST_PATH') ?? self::field($record, 'CATALOG_REQUESTS_PATH.SD_CATALOG_PATH_'.strtoupper($lang)) ?? ''),
+                ];
+            }
+            $done = null !== $total ? $read >= $total : \count($records) < $size;
+            if (0 === $new || $done) {
+                break;
+            }
+            $next = self::nextPage($data);
+            if (null !== $next) {
+                [$path, $query] = [$next, []];
+            } else {
+                [$path, $query] = ['catalog-requests', $base + ['max_rows' => $size, 'start' => $read]];
+            }
         }
+
+        return ['read' => $read, 'total' => $total ?? $read];
+    }
+
+    /** Lien vers la page suivante, si la réponse en donne un. */
+    private static function nextPage(array $data): ?string
+    {
+        foreach (['next', 'NEXT', 'nextpage', 'NEXTPAGE', 'next_page'] as $key) {
+            $value = $data[$key] ?? null;
+            if (\is_array($value)) {
+                $value = $value['HREF'] ?? $value['href'] ?? null;
+            }
+            if (\is_string($value) && preg_match('#^https?://#', $value)) {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     // ------------------------------------------------------------------
