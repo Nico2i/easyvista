@@ -22,13 +22,20 @@
             <input class="input" id="qty" name="quantite" type="number" min="1" max="{{ service.maxQuantity }}" value="{{ form.quantite ?? 1 }}" style="max-width:140px"></div>
     {% endif %}
 
-    <div class="field"><label for="desc">Précisions utiles</label>
-        <div class="help">Contexte, date souhaitée, lieu…{% if service.title == 'Demande générique' %} Décrivez votre besoin le plus précisément possible.{% endif %}</div>
-        <textarea class="input" id="desc" name="precisions" {{ service.title == 'Demande générique' ? 'required' }}>{{ form.precisions ?? '' }}</textarea></div>
+    {% if questionnaire %}
+        {% if qErrors %}<div class="alert error" role="alert">Vérifiez {{ qErrors|length > 1 ? 'les ' ~ qErrors|length ~ ' réponses signalées' : 'la réponse signalée' }} ci-dessous.</div>{% endif %}
+        {{ include('submit/_questionnaire.html.twig') }}
+        <div class="field"><label for="desc">Informations complémentaires <span class="help">(facultatif)</span></label>
+            <textarea class="input" id="desc" name="precisions">{{ form.precisions ?? '' }}</textarea></div>
+    {% else %}
+        <div class="field"><label for="desc">Précisions utiles</label>
+            <div class="help">Contexte, date souhaitée, lieu…{% if service.title == 'Demande générique' %} Décrivez votre besoin le plus précisément possible.{% endif %}</div>
+            <textarea class="input" id="desc" name="precisions" {{ service.title == 'Demande générique' ? 'required' }}>{{ form.precisions ?? '' }}</textarea></div>
+    {% endif %}
 
     {{ ui.attachment(maxFileMb) }}
 
-    <div class="summary">→ EasyVista : Demande de service · Service = {{ service.title }}{% if service.validator %} · Validation = {{ service.validator }}{% endif %}</div>
+    <div class="summary">→ EasyVista : Demande de service · Service = {{ service.title }}{% if service.validator %} · Validation = {{ service.validator }}{% endif %}{% if questionnaire %} · Questionnaire {{ questionnaire.id }} ({{ questionnaireSource }}) : réponses par POST /questions-result, puis démarrage du workflow{% endif %}</div>
     <div class="actions-bar"><a class="btn" href="{{ path('app_home') }}">Annuler</a><button class="btn primary big">Envoyer la demande</button></div>
 </form>
 {% endblock %}

@@ -40,6 +40,19 @@ parameters:
         # et mis en cache (15 min, 24 h pour une demande terminée). Nombre maximal de demandes complétées.
         nb_max_complements: 100
 
+        # Questionnaires des services (lus dans la base EasyVista, EASYVISTA_DATABASE_URL) : champs de
+        # SD_QUESTION_RESULT renseignés pour chaque type de question (POST /questions-result). À VÉRIFIER
+        reponses_questionnaire:
+            text: [RESULT]
+            memo: [RESULT]
+            int: [RESULT_NUMBER]
+            float: [RESULT_NUMBER]
+            date: [RESULT_DATE]
+            datetime: [RESULT_DATE]
+            checkbox: [RESULT_BIT]
+            list: [RESULT, RESULT_STRING_FR]
+            radio: [RESULT, RESULT_STRING_FR]
+
         # Historique du panneau de détail (GET /actions)
         # Filtre des actions d'une demande. Variables : {request_id}, {rfc}. À VÉRIFIER
         recherche_actions: 'request_id:{request_id}'

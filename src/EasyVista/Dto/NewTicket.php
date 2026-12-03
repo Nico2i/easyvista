@@ -20,6 +20,8 @@ final class NewTicket
         public readonly ?int $urgencyId = null,
         /** Sujet d'incident ou service choisi (affichage ; EasyVista le déduit du code catalogue) */
         public readonly string $subject = '',
+        /** null : réglage « lancer_workflow » ; false : démarrage plus tard (après les réponses au questionnaire) */
+        public readonly ?bool $startWorkflow = null,
     ) {
     }
 }

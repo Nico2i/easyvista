@@ -27,6 +27,9 @@ final class CheckEasyVistaCommand extends Command
         private readonly CatalogCodeResolver $codes,
         private readonly Catalog $catalog,
         private readonly \App\Security\AdminChecker $admins,
+        private readonly \App\EasyVista\EasyVistaDatabase $database,
+        private readonly \App\Questionnaire\QuestionnaireProviderInterface $questionnaires,
+        private readonly \App\Questionnaire\DatabaseQuestionnaireProvider $databaseQuestionnaires,
     ) {
         parent::__construct();
     }
@@ -35,7 +38,8 @@ final class CheckEasyVistaCommand extends Command
     {
         $this
             ->addArgument('login', InputArgument::OPTIONAL, 'Login Windows d\'un agent à rechercher')
-            ->addOption('codes', null, InputOption::VALUE_REQUIRED, 'Nombre de services dont on vérifie le code catalogue', '10');
+            ->addOption('codes', null, InputOption::VALUE_REQUIRED, 'Nombre de services dont on vérifie le code catalogue', '10')
+            ->addOption('service', null, InputOption::VALUE_REQUIRED, 'Intitulé d\'un service dont afficher le questionnaire (lu dans la base EasyVista)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -141,8 +145,73 @@ final class CheckEasyVistaCommand extends Command
         }
         $io->table(['Élément du catalogue', 'Code EasyVista'], $rows);
 
+        $ok = $this->checkQuestionnaires($io, $input->getOption('service')) && $ok;
+
         $ok ? $io->success('Tout est en ordre.') : $io->warning('Des points sont à corriger (voir README, « Mise en service »).');
 
         return $ok ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    /** Base EasyVista (lecture seule) et questionnaire d'un service. */
+    private function checkQuestionnaires(SymfonyStyle $io, ?string $serviceTitle): bool
+    {
+        $io->section('Questionnaires des services');
+        $io->writeln('Source : <info>'.$this->questionnaires->source().'</info>');
+
+        if ($this->database->isConfigured()) {
+            try {
+                $count = $this->database->connection()->createQueryBuilder()
+                    ->select('COUNT(*)')->from($this->database->table('SD_QUESTION'), 'q')
+                    ->fetchOne();
+                $io->writeln(sprintf('Base EasyVista : <info>connectée</info> (%d questions dans SD_QUESTION)', (int) $count));
+            } catch (\Throwable $e) {
+                $io->error(['Base EasyVista injoignable ou tables illisibles (EASYVISTA_DATABASE_URL, EASYVISTA_DATABASE_SCHEMA).', \App\Settings\SettingsStore::explain($e)]);
+
+                return false;
+            }
+        }
+        if (null === $serviceTitle || '' === $serviceTitle) {
+            $io->writeln('Pour afficher le questionnaire d\'un service : --service="Demander une dérogation Firewall"');
+
+            return true;
+        }
+
+        $service = $this->catalog->service($serviceTitle);
+        if (null === $service) {
+            $io->warning('Service inconnu du catalogue : '.$serviceTitle);
+
+            return false;
+        }
+        if ($this->database->isConfigured()) {
+            $c = $this->databaseQuestionnaires->candidates($service);
+            $io->writeln(sprintf(
+                'SD_CATALOG_ID %s · questionnaire propre au service : %s · du workflow pour ce service : %s · du workflow : %s → retenu : <info>%s</info>',
+                $c['catalog_id'] ?? 'introuvable', $c['overload'] ?? '—', $c['workflow_service'] ?? '—', $c['workflow'] ?? '—', $c['chosen'] ?? 'aucun',
+            ));
+        }
+        $questionnaire = $this->questionnaires->forService($service);
+        if (null === $questionnaire) {
+            $io->writeln('Aucun questionnaire : le formulaire générique sera affiché.');
+
+            return true;
+        }
+        foreach ($questionnaire->sections as $section) {
+            $io->writeln(sprintf('<comment>Section %d « %s »</comment>', $section['id'], $section['title']));
+            $rows = [];
+            foreach ($section['questions'] as $q) {
+                $rows[] = [
+                    $q->id,
+                    mb_strimwidth($q->plainLabel(), 0, 50, '…'),
+                    $q->type.($q->isSupported() ? '' : ' (texte libre)'),
+                    $q->mandatory ? 'oui' : '',
+                    implode(', ', array_map(static fn ($o) => $o['label'], $q->options)) ?: ('' !== $q->default ? 'défaut : '.$q->default : ''),
+                    implode(' ', array_map(static fn ($c) => sprintf('Q%s %s %s', $c->questionId ?? '?', $c->operator, $c->value), $q->conditions)),
+                    $q->isDisplayOnly() ? '' : ($q->restSupported ? 'API' : 'description'),
+                ];
+            }
+            $io->table(['Id', 'Question', 'Type', 'Oblig.', 'Choix / défaut', 'Condition', 'Réponse'], $rows);
+        }
+
+        return true;
     }
 }

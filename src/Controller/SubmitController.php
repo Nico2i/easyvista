@@ -7,6 +7,8 @@ use App\Catalog\Model\AccessResource;
 use App\Catalog\Model\ServiceItem;
 use App\EasyVista\CatalogCodeResolver;
 use App\EasyVista\Exception\EasyVistaException;
+use App\Questionnaire\QuestionnaireForm;
+use App\Questionnaire\QuestionnaireProviderInterface;
 use App\Security\PortalUser;
 use App\Service\Beneficiary;
 use App\Service\Counters;
@@ -29,6 +31,7 @@ final class SubmitController extends AbstractController
         private readonly Catalog $catalog,
         private readonly TicketSubmitter $submitter,
         private readonly Counters $counters,
+        private readonly QuestionnaireProviderInterface $questionnaires,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.conseils")')] private readonly array $tips,
     ) {
     }
@@ -93,21 +96,35 @@ final class SubmitController extends AbstractController
             return $this->redirectToRoute('app_home');
         }
         $error = null;
+        // Questionnaire EasyVista propre au service (via son workflow), lu en base ; null = formulaire générique
+        $questionnaire = $this->questionnaires->forService($service);
+        $qErrors = [];
+        $qValues = [];
 
         if ($request->isMethod('POST')) {
             try {
                 $this->checkCsrf($request, 'request');
                 $user = $this->portalUser();
-                $sent = $this->submitter->submitService(
-                    $user,
-                    $service,
-                    (string) $request->request->get('precisions', ''),
-                    (int) $request->request->get('quantite', 1),
-                    Beneficiary::fromRequest($request, $user),
-                    $this->uploadedFile($request),
-                );
+                $answers = null;
+                if (null !== $questionnaire) {
+                    $answers = QuestionnaireForm::handle($questionnaire, $request->request->all('q'), $request->files->all('qf'));
+                    $qErrors = $answers['errors'];
+                    $qValues = $answers['values'];
+                }
+                if (!$qErrors) {
+                    $sent = $this->submitter->submitService(
+                        $user,
+                        $service,
+                        (string) $request->request->get('precisions', ''),
+                        (int) $request->request->get('quantite', 1),
+                        Beneficiary::fromRequest($request, $user),
+                        $this->uploadedFile($request),
+                        $questionnaire,
+                        $answers,
+                    );
 
-                return $this->sent($request, $sent);
+                    return $this->sent($request, $sent);
+                }
             } catch (\InvalidArgumentException|EasyVistaException $e) {
                 $error = $e->getMessage();
             }
@@ -119,7 +136,11 @@ final class SubmitController extends AbstractController
             'maxFileMb' => $this->submitter->maxFileSize() / 1024 / 1024,
             'error' => $error,
             'form' => $request->request->all(),
-        ], new Response(status: null === $error ? 200 : 422));
+            'questionnaire' => $questionnaire,
+            'questionnaireSource' => $this->questionnaires->source(),
+            'qErrors' => $qErrors,
+            'qValues' => $qValues,
+        ], new Response(status: null === $error && !$qErrors ? 200 : 422));
     }
 
     #[Route('/acces', name: 'app_access', methods: ['GET', 'POST'])]

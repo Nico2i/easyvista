@@ -26,6 +26,7 @@ services:
             - '../src/EasyVista/Dto/'
             - '../src/Orientation/OrientationResult.php'
             - '../src/Security/PortalUser.php'
+            - '../src/Questionnaire/Model/'
 
     App\Catalog\Catalog:
         arguments:
@@ -80,6 +81,15 @@ services:
     App\EasyVista\EasyVistaClientInterface:
         factory: ['@App\EasyVista\EasyVistaClientFactory', 'create']
         arguments: ['%env(EASYVISTA_MODE)%']
+
+    # Lecture seule de la base EasyVista (questionnaires des services) ; vide = désactivé
+    App\EasyVista\EasyVistaDatabase:
+        arguments:
+            $url: '%env(EASYVISTA_DATABASE_URL)%'
+            $schema: '%env(EASYVISTA_DATABASE_SCHEMA)%'
+
+    App\Questionnaire\QuestionnaireProviderInterface:
+        factory: ['@App\Questionnaire\QuestionnaireProviderFactory', 'create']
 
     App\Security\PortalAuthenticator:
         arguments:

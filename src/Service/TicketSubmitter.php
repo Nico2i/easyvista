@@ -9,6 +9,9 @@ use App\EasyVista\CatalogCodeResolver;
 use App\EasyVista\Dto\NewTicket;
 use App\EasyVista\EasyVistaClientInterface;
 use App\EasyVista\Exception\EasyVistaException;
+use App\Questionnaire\Model\Question;
+use App\Questionnaire\Model\Questionnaire;
+use App\Questionnaire\QuestionnaireForm;
 use App\Security\PortalUser;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -79,13 +82,29 @@ class TicketSubmitter
         return $this->send($ticket, $subject ? $subject->name : 'Problème à qualifier', '', $file);
     }
 
-    /** @throws EasyVistaException|\InvalidArgumentException */
-    public function submitService(PortalUser $user, ServiceItem $service, string $details, int $quantity, Beneficiary $for, ?UploadedFile $file = null): SubmittedTicket
+    /**
+     * @param array{answers: list<array{question: Question, value: string, display: string}>, files: list<array{question: Question, file: UploadedFile}>}|null $answers
+     *                                                                                                                                                             réponses validées du questionnaire (QuestionnaireForm::handle)
+     *
+     * @throws EasyVistaException|\InvalidArgumentException
+     */
+    public function submitService(PortalUser $user, ServiceItem $service, string $details, int $quantity, Beneficiary $for, ?UploadedFile $file = null, ?Questionnaire $questionnaire = null, ?array $answers = null): SubmittedTicket
     {
         $this->checkFile($file);
+        foreach ($answers['files'] ?? [] as $f) {
+            $this->checkFile($f['file']);
+        }
         $lines = [];
+        // Réponses au questionnaire, toujours recopiées dans la description : lisibles même si une réponse est refusée par l'API
+        if (null !== $questionnaire && null !== $answers) {
+            $summary = QuestionnaireForm::summary($questionnaire, $answers['answers'], $answers['files']);
+            if ('' !== $summary) {
+                $lines[] = $summary;
+                $lines[] = '';
+            }
+        }
         if ('' !== trim($details)) {
-            $lines[] = trim($details);
+            $lines[] = ($questionnaire ? 'Informations complémentaires : ' : '').trim($details);
             $lines[] = '';
         }
         if ($service->maxQuantity > 0) {
@@ -106,9 +125,75 @@ class TicketSubmitter
             $for->email,
             $user->employee,
             subject: $service->title,
+            // Avec un questionnaire : le workflow ne démarre qu'une fois les réponses enregistrées
+            startWorkflow: null !== $questionnaire && null !== $answers ? false : null,
         );
 
-        return $this->send($ticket, $service->title, $service->validator, $file);
+        if (null === $questionnaire || null === $answers) {
+            return $this->send($ticket, $service->title, $service->validator, $file);
+        }
+
+        $sent = $this->send($ticket, $service->title, $service->validator, $file);
+        $issues = $this->writeAnswers($sent->number, $answers);
+
+        foreach ($answers['files'] as $f) {
+            try {
+                $this->easyVista->attachDocument($sent->number, $f['file']->getClientOriginalName(), (string) file_get_contents($f['file']->getPathname()));
+            } catch (EasyVistaException $e) {
+                $this->logger->warning('Pièce jointe du questionnaire non transmise pour {number} : {message}', ['number' => $sent->number, 'message' => $e->getMessage()]);
+                ++$issues;
+            }
+        }
+
+        $workflowFailed = false;
+        if ($this->easyvistaOptions['lancer_workflow'] ?? true) {
+            try {
+                $this->easyVista->startWorkflow($sent->number);
+            } catch (EasyVistaException $e) {
+                $this->logger->error('Workflow non démarré pour {number} : {message}', ['number' => $sent->number, 'message' => $e->getMessage()]);
+                $workflowFailed = true;
+            }
+        }
+
+        return new SubmittedTicket($sent->number, $sent->kind, $sent->label, $sent->validator, $sent->attachmentFailed, $issues, $workflowFailed);
+    }
+
+    /**
+     * Écrit les réponses dans EasyVista (POST /questions-result/{demande}/{question}).
+     * Les questions que l'API n'accepte pas (IS_REST_SUPPORTED = 0) restent dans la description.
+     *
+     * @param array{answers: list<array{question: Question, value: string, display: string}>} $answers
+     *
+     * @return int nombre de réponses non enregistrées dans le questionnaire EasyVista
+     */
+    private function writeAnswers(string $number, array $answers): int
+    {
+        $toWrite = array_filter($answers['answers'], static fn (array $a) => $a['question']->restSupported && $a['question']->isSupported());
+        if (!$toWrite) {
+            return 0;
+        }
+        try {
+            $requestId = $this->easyVista->getTicketDetail($number)?->requestId ?? '';
+        } catch (EasyVistaException $e) {
+            $requestId = '';
+            $this->logger->error('Identifiant interne de {number} illisible : {message}', ['number' => $number, 'message' => $e->getMessage()]);
+        }
+        if ('' === $requestId) {
+            return \count($toWrite);
+        }
+
+        $fieldsByType = (array) ($this->easyvistaOptions['reponses_questionnaire'] ?? []);
+        $failed = 0;
+        foreach ($toWrite as $a) {
+            try {
+                $this->easyVista->answerQuestion($requestId, $a['question']->id, QuestionnaireForm::resultFields($a['question'], $a['value'], $fieldsByType));
+            } catch (EasyVistaException $e) {
+                $this->logger->warning('Réponse à la question {question} non enregistrée pour {number} : {message}', ['question' => $a['question']->id, 'number' => $number, 'message' => $e->getMessage()]);
+                ++$failed;
+            }
+        }
+
+        return $failed;
     }
 
     /** @throws EasyVistaException|\InvalidArgumentException */

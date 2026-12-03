@@ -1,0 +1,61 @@
+{# Questionnaire EasyVista du service (voir src/Questionnaire) : sections, questions typées, conditions d'affichage #}
+{% set values = qValues ?? {} %}
+{% set errors = qErrors ?? {} %}
+
+<div class="qn" data-questionnaire>
+{% for section in questionnaire.sections %}
+    <fieldset class="qn-section">
+        {% if section.title %}<legend>{{ section.title }}</legend>{% endif %}
+        {% for q in section.questions %}
+            {% set id = 'q' ~ q.id %}
+            {% set name = 'q[' ~ q.id ~ ']' %}
+            {% set value = values[q.id] ?? q.default %}
+            {% set conditions = q.conditions|map(c => c.toArray) %}
+            <div class="qn-q qn-{{ q.type }} {{ errors[q.id] is defined ? 'has-error' }}" data-q="{{ q.id }}"
+                 {% if conditions|length %}data-q-conditions="{{ conditions|json_encode }}"{% endif %}
+                 {% if q.mandatory %}data-q-required{% endif %}>
+                {% if q.type == 'system' %}
+                    <hr>
+                {% elseif q.type == 'comment' %}
+                    <div class="qn-comment">{{ q.label|raw }}</div>
+                {% elseif q.type == 'checkbox' %}
+                    <input type="hidden" name="{{ name }}" value="0">
+                    <label class="qn-check"><input type="checkbox" id="{{ id }}" name="{{ name }}" value="1" {{ value == '1' ? 'checked' }} {{ q.mandatory ? 'required' }}> <span>{{ q.label|raw }}</span></label>
+                {% else %}
+                    {% if q.type == 'radio' %}<span class="lbl" id="{{ id }}-lbl">{{ q.label|raw }}{% if q.mandatory %} <abbr title="obligatoire">*</abbr>{% endif %}</span>
+                    {% else %}<label class="lbl" for="{{ id }}">{{ q.label|raw }}{% if q.mandatory %} <abbr title="obligatoire">*</abbr>{% endif %}</label>{% endif %}
+
+                    {% if q.type == 'memo' %}
+                        <textarea class="input" id="{{ id }}" name="{{ name }}" {{ q.mandatory ? 'required' }} maxlength="4000">{{ value }}</textarea>
+                    {% elseif q.type == 'list' %}
+                        <select class="input" id="{{ id }}" name="{{ name }}" {{ q.mandatory ? 'required' }}>
+                            <option value="">— Choisir —</option>
+                            {% for o in q.options %}<option value="{{ o.index }}" {{ value == o.index ? 'selected' }}>{{ o.label }}</option>{% endfor %}
+                        </select>
+                    {% elseif q.type == 'radio' %}
+                        <div class="qn-radios" role="radiogroup" aria-labelledby="{{ id }}-lbl">
+                            {% for o in q.options %}
+                                <label class="qn-radio"><input type="radio" name="{{ name }}" value="{{ o.index }}" {{ value == o.index ? 'checked' }} {{ q.mandatory ? 'required' }}> {{ o.label }}</label>
+                            {% endfor %}
+                        </div>
+                    {% elseif q.type == 'date' %}
+                        <input class="input qn-short" type="date" id="{{ id }}" name="{{ name }}" value="{{ value }}" {{ q.mandatory ? 'required' }}>
+                    {% elseif q.type == 'datetime' %}
+                        <input class="input qn-short" type="datetime-local" id="{{ id }}" name="{{ name }}" value="{{ value }}" {{ q.mandatory ? 'required' }}>
+                    {% elseif q.type == 'int' or q.type == 'float' %}
+                        <input class="input qn-short" type="number" id="{{ id }}" name="{{ name }}" value="{{ value }}" step="{{ q.type == 'int' ? 1 : 'any' }}" {{ q.mandatory ? 'required' }}>
+                    {% elseif q.type == 'document' %}
+                        <input type="file" id="{{ id }}" name="qf[{{ q.id }}]" {{ q.mandatory ? 'required' }}>
+                    {% else %}
+                        {# text, et types que le portail ne sait pas encore afficher (sql, grid) : texte libre #}
+                        <input class="input" type="text" id="{{ id }}" name="{{ name }}" value="{{ value }}" {{ q.mandatory ? 'required' }} maxlength="4000">
+                        {% if not q.isSupported %}<div class="help">Saisie libre : ce type de question ({{ q.type }}) sera repris dans la description de la demande.</div>{% endif %}
+                    {% endif %}
+                {% endif %}
+                {% if errors[q.id] is defined %}<div class="ed-error" role="alert">{{ errors[q.id] }}</div>{% endif %}
+                <div class="tag"><i class="dem">Q{{ q.id }}</i>{{ q.type }}{% if not q.restSupported %} · réponse non modifiable par l'API, reprise dans la description{% endif %}</div>
+            </div>
+        {% endfor %}
+    </fieldset>
+{% endfor %}
+</div>

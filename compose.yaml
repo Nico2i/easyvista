@@ -8,6 +8,9 @@ services:
     build:
       context: .
       target: dev
+      args:
+        # 1 = pilote SQL Server pour lire la base EasyVista (questionnaires) ; vaut acceptation de la licence ODBC Microsoft
+        WITH_SQLSRV: ${WITH_SQLSRV:-0}
     image: calipso:dev
     ports:
       - "${CALIPSO_PORT:-8000}:80"

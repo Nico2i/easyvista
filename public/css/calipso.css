@@ -451,3 +451,20 @@ textarea.input.ed-area{min-height:44px}
 .ed-test-result .row{padding:8px 10px}
 .ed-test-result .situations,.ed-test-result .clarify{display:none}
 @media (max-width:900px){.ed-table thead{display:none}.ed-table tr{display:block;border-bottom:1px solid var(--line);padding:6px}.ed-table td{display:block;border:0}.ed-table td::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted)}.ed-table .narrow{width:auto}}
+
+/* --- Questionnaire EasyVista d'un service --- */
+.qn{display:flex;flex-direction:column;gap:18px}
+.qn-section{border:1px solid var(--line);border-radius:var(--r);padding:16px 18px 18px;margin:0;display:flex;flex-direction:column;gap:14px;min-width:0}
+.qn-section legend{font-family:var(--f-display);font-weight:700;font-size:17px;padding:0 8px;margin-left:-8px}
+.qn-q{display:flex;flex-direction:column;gap:6px}
+.qn-q[hidden]{display:none}
+.qn-q .lbl{font-weight:700}
+.qn-q abbr{color:var(--prob);text-decoration:none}
+.qn-q.has-error .input{border-color:var(--prob)}
+.qn-short{max-width:240px}
+.qn-comment{font-size:16px;margin-top:6px}
+.qn-system hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+.qn-check,.qn-radio{display:flex;align-items:center;gap:8px;cursor:pointer}
+.qn-check input,.qn-radio input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.qn-radios{display:flex;flex-wrap:wrap;gap:8px 20px}
+.qn-q .lbl{align-self:flex-start;text-align:left}

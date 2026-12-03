@@ -56,6 +56,16 @@ interface EasyVistaClientInterface
      */
     public function createTicket(NewTicket $ticket): string;
 
+    /**
+     * Enregistre la réponse à une question du questionnaire (POST /questions-result/{request_id}/{question_id}).
+     *
+     * @param array<string, scalar> $fields champs SD_QUESTION_RESULT (RESULT, RESULT_DATE, RESULT_NUMBER, RESULT_BIT…)
+     */
+    public function answerQuestion(string $requestId, int $questionId, array $fields): void;
+
+    /** Démarre le workflow d'une demande créée sans démarrage (PUT /requests/{rfc}/workflowstart). */
+    public function startWorkflow(string $number): void;
+
     /** Joint un fichier à un incident ou une demande. */
     public function attachDocument(string $number, string $filename, string $content): void;
 

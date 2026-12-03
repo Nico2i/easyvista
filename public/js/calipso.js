@@ -405,7 +405,64 @@
     if (firstError) firstError.scrollIntoView({block: 'center'});
   }
 
+  /* ---- Questionnaire d'un service : conditions d'affichage (même logique que src/Questionnaire/Visibility.php) ---- */
+  function initQuestionnaire() {
+    const root = $('[data-questionnaire]');
+    if (!root) return;
+    const blocks = $$('[data-q]', root);
+    const valueOf = id => {
+      const block = $(`[data-q="${id}"]`, root);
+      if (!block || block.hidden) return '';
+      const radio = $('input[type=radio]:checked', block);
+      if (radio) return radio.value;
+      const box = $('input[type=checkbox]', block);
+      if (box) return box.checked ? '1' : '0';
+      const field = $('select, textarea, input:not([type=hidden])', block);
+      return field ? field.value.trim() : '';
+    };
+    const test = c => {
+      if (c.q === null) return true;
+      const v = valueOf(c.q), n = parseFloat(v), m = parseFloat(c.value);
+      switch (c.op) {
+        case '=': case '==': return v === c.value;
+        case '!=': case '<>': return v !== c.value;
+        case 'checked': return v === '1';
+        case 'unchecked': case 'notchecked': return v !== '1';
+        case '>': return !isNaN(n) && n > m;
+        case '<': return !isNaN(n) && n < m;
+        case '>=': return !isNaN(n) && n >= m;
+        case '<=': return !isNaN(n) && n <= m;
+        case 'empty': return v === '';
+        case 'notempty': return v !== '';
+        default: return true;
+      }
+    };
+    const apply = () => {
+      // Dans l'ordre d'affichage : une question qui dépend d'une question masquée est masquée
+      blocks.forEach(block => {
+        const conditions = block.dataset.qConditions ? JSON.parse(block.dataset.qConditions) : [];
+        let visible = true;
+        if (conditions.length) {
+          let result = null, pending = 'AND';
+          conditions.forEach(c => {
+            const ok = test(c);
+            result = result === null ? ok : (pending === 'OR' ? (result || ok) : (result && ok));
+            pending = c.sep === 'OR' ? 'OR' : 'AND';
+          });
+          visible = !!result;
+        }
+        block.hidden = !visible;
+        // Champs masqués : ni envoyés, ni obligatoires
+        $$('input, select, textarea', block).forEach(el => { el.disabled = !visible; });
+      });
+    };
+    root.addEventListener('change', apply);
+    root.addEventListener('input', apply);
+    apply();
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    initQuestionnaire();
     initLogicToggle();
     initOrientation();
     initFilters();

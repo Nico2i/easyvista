@@ -13,6 +13,10 @@ final class SubmittedTicket
         public readonly string $validator = '',
         /** La pièce jointe n'a pas pu être transmise */
         public readonly bool $attachmentFailed = false,
+        /** Réponses au questionnaire non enregistrées dans EasyVista (elles sont dans la description) */
+        public readonly int $questionnaireIssues = 0,
+        /** Le workflow n'a pas pu être démarré après l'enregistrement des réponses */
+        public readonly bool $workflowFailed = false,
     ) {
     }
 
@@ -31,6 +35,8 @@ final class SubmittedTicket
             (string) ($data['label'] ?? ''),
             (string) ($data['validator'] ?? ''),
             (bool) ($data['attachmentFailed'] ?? false),
+            (int) ($data['questionnaireIssues'] ?? 0),
+            (bool) ($data['workflowFailed'] ?? false),
         );
     }
 }

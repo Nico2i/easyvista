@@ -176,6 +176,17 @@ final class SettingsSchema
                         ],
                     ],
                     [
+                        'title' => 'Questionnaires des services',
+                        'help' => 'Les questionnaires sont lus dans la base EasyVista (EASYVISTA_DATABASE_URL, dans .env.local). Les réponses sont écrites par l\'API, puis le workflow est démarré.',
+                        'fields' => [
+                            ['id' => 'ev_reponses_questionnaire', 'param' => 'calipso.easyvista', 'key' => 'reponses_questionnaire', 'type' => 'keyed', 'scalar' => true,
+                                'label' => 'Type de question → champs de réponse (SD_QUESTION_RESULT)',
+                                'help' => 'RESULT_DATE reçoit une date, RESULT_NUMBER un nombre, RESULT_BIT 0 ou 1, RESULT et RESULT_STRING_xx le texte ou le libellé du choix.',
+                                'fixedKeys' => ['text', 'memo', 'int', 'float', 'date', 'datetime', 'checkbox', 'list', 'radio'],
+                                'columns' => [['key' => '_key', 'label' => 'Type', 'type' => 'text', 'width' => 'narrow', 'readonly' => true], ['key' => '_value', 'label' => 'Champs (séparés par des virgules)', 'type' => 'csv']]],
+                        ],
+                    ],
+                    [
                         'title' => 'Panneau de détail',
                         'fields' => [
                             ['id' => 'ev_recherche_actions', 'param' => 'calipso.easyvista', 'key' => 'recherche_actions', 'type' => 'text', 'label' => 'Filtre des actions d\'une demande', 'help' => 'Variables : {request_id}, {rfc}.', 'required' => true],

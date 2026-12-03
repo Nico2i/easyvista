@@ -107,10 +107,41 @@ class MockEasyVistaClient implements EasyVistaClientInterface
             'urgency' => $ticket->urgencyId,
             'description' => $ticket->description,
             'documents' => [],
+            'workflow_start' => $ticket->startWorkflow,
         ];
         $this->save($tickets);
 
         return $number;
+    }
+
+    public function answerQuestion(string $requestId, int $questionId, array $fields): void
+    {
+        $number = substr($requestId, \strlen('mock-'));
+        $this->update($number, static function (array &$t) use ($questionId, $fields): void {
+            $t['answers'][(string) $questionId] = $fields;
+        });
+    }
+
+    public function startWorkflow(string $number): void
+    {
+        $this->update($number, static function (array &$t): void {
+            $t['workflow_started'] = true;
+            // Ordre des opérations, pour vérifier que le workflow démarre après les réponses
+            $t['workflow_started_after_answers'] = \count($t['answers'] ?? []);
+        });
+    }
+
+    /** @param callable(array<string, mixed>&): void $change */
+    private function update(string $number, callable $change): void
+    {
+        $tickets = $this->stored();
+        foreach ($tickets as &$t) {
+            if ($t['number'] === $number) {
+                $change($t);
+            }
+        }
+        unset($t);
+        $this->save($tickets);
     }
 
     public function attachDocument(string $number, string $filename, string $content): void

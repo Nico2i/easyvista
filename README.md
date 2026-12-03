@@ -130,6 +130,48 @@ Un test de bout en bout conseillé : créer un incident et une demande depuis le
 
 ---
 
+### 2.5 Formulaires des demandes de service (questionnaires EasyVista)
+
+Chaque service a le formulaire de son **questionnaire EasyVista** (celui de son workflow), avec ses sections, l'ordre des questions, les champs obligatoires, les valeurs par défaut et les conditions d'affichage. Les services sans questionnaire gardent le formulaire générique.
+
+**Lecture** : l'API ne dit pas quel questionnaire utilise un service. Calipso lit donc la **base EasyVista en lecture seule** (Doctrine DBAL, SQL Server) :
+
+- service (`SD_CATALOG`) → questionnaire, par priorité : propre au service (`SD_QUESTION_LIST_OVERLOAD`), du workflow pour ce service (`SD_WORKFLOW_QUESTIONNAIRE`), du workflow (`SD_WORKFLOW.QUESTION_LIST_ID`) ;
+- sections suivantes : questionnaires enchaînés (`SD_QUESTION_LIST_LINKS`, par `RANK`) ;
+- questions : `SD_QUESTION_QUESTION_LIST` (ordre, obligatoire, condition) et `SD_QUESTION` (libellé, type, `MEMO_XML` des choix et valeurs par défaut). Mis en cache 10 minutes.
+
+| Type EasyVista | Champ |
+|---|---|
+| `text`, `memo` | texte court, texte long |
+| `int`, `float` | nombre |
+| `date`, `datetime` | date, date et heure |
+| `list`, `radio`, `checkbox` | liste, boutons, case à cocher |
+| `comment`, `system` | titre ou consigne, séparateur |
+| `document` | fichier, joint à la demande |
+| `sql`, `grid` | saisie libre (reprise dans la description) |
+
+**Écriture** (API) : la demande est créée **sans démarrer le workflow**, chaque réponse est enregistrée (`POST /questions-result/{id interne}/{question}`, ou `PUT` si la ligne existe), puis le workflow démarre (`PUT /requests/{rfc}/workflowstart`), pour que validations et notifications voient les réponses. Toutes les réponses sont aussi **recopiées dans la description**, section par section : les questions que l'API refuse (`IS_REST_SUPPORTED = 0`) y figurent quand même. Les champs de réponse par type (`RESULT`, `RESULT_DATE`…) se règlent dans le back-office, page EasyVista. **À VÉRIFIER** sur une première demande réelle.
+
+**Mise en place**
+
+1. Un compte SQL Server **en lecture seule** sur la base EasyVista (tables `SD_CATALOG`, `SD_WORKFLOW*`, `SD_QUESTION*`), joignable depuis le serveur Calipso (port 1433). Vérifier que votre contrat ou votre hébergement EasyVista autorise cet accès.
+2. Dans `.env.local` :
+   ```dotenv
+   EASYVISTA_DATABASE_URL="sqlsrv://calipso_lecture:motdepasse@serveur-sql:1433/EVO_DATA50004?driverOptions[TrustServerCertificate]=1"
+   EASYVISTA_DATABASE_SCHEMA=50004
+   ```
+3. Le pilote PHP SQL Server : avec Docker, construire l'image avec `WITH_SQLSRV=1` (cela installe le pilote ODBC Microsoft et vaut acceptation de sa licence) ; sans Docker, les « Microsoft Drivers for PHP for SQL Server » :
+   ```powershell
+   $env:WITH_SQLSRV=1; docker compose up -d --build
+   ```
+4. Vérifier :
+   ```powershell
+   docker compose exec app php bin/console calipso:easyvista:check --service="Demander une dérogation Firewall"
+   ```
+   La commande affiche la connexion, les questionnaires candidats du service, puis chaque section avec ses questions, types, choix, conditions et le mode d'enregistrement de la réponse (API ou description).
+
+Sans `EASYVISTA_DATABASE_URL`, le mode démonstration montre le questionnaire de la dérogation firewall ; en mode API, le formulaire générique est utilisé.
+
 ## 3. Déploiement
 
 ### Identification des agents (SSO)
@@ -269,5 +311,5 @@ Le moteur d'orientation est un portage fidèle de celui de la maquette : `tests/
 ## 6. Pistes
 
 - « À traiter » (approbations, actions) : l'API REST ne les expose pas directement. En mode API, la page renvoie vers EasyVista (`CALIPSO_LEGACY_URL`) ; les compteurs ne s'affichent qu'en démonstration.
-- Formulaires propres à certains services (questionnaires EasyVista) : aujourd'hui saisis dans « Précisions utiles ». Les endpoints `/questionnaires` et `/questions` permettraient de les générer.
+- Questionnaires : types `sql` (listes alimentées par une requête EasyVista) et `grid` affichés en saisie libre ; à traiter quand un service en a besoin (envoyer un exemple de leur `VALUE_LIST`).
 - Annulation d'une demande par l'agent (`PUT /requests/{rfc}/close`) : à cadrer avec les règles de gestion.

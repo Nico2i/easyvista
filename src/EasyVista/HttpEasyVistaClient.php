@@ -265,7 +265,7 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
                 $payload['Requestor_Mail'] = $ticket->requestor->email;
             }
         }
-        $payload['workflow_start'] = (bool) ($this->easyvistaOptions['lancer_workflow'] ?? true);
+        $payload['workflow_start'] = $ticket->startWorkflow ?? (bool) ($this->easyvistaOptions['lancer_workflow'] ?? true);
 
         $response = $this->request('POST', 'requests', ['json' => ['requests' => [$payload]]]);
         $data = $this->decode($response);
@@ -278,6 +278,25 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         $this->logger->info('EasyVista : {number} créé (catalogue {code})', ['number' => $number, 'code' => $ticket->catalogCode]);
 
         return $number;
+    }
+
+    public function answerQuestion(string $requestId, int $questionId, array $fields): void
+    {
+        $path = sprintf('questions-result/%s/%d', rawurlencode($requestId), $questionId);
+        try {
+            $this->request('POST', $path, ['json' => $fields]);
+        } catch (EasyVistaException $e) {
+            // La ligne de réponse peut déjà exister (créée par EasyVista à la création de la demande) : mise à jour
+            if (!\in_array($e->getStatusCode(), [400, 405, 409, 500], true)) {
+                throw $e;
+            }
+            $this->request('PUT', $path, ['json' => $fields]);
+        }
+    }
+
+    public function startWorkflow(string $number): void
+    {
+        $this->request('PUT', sprintf('requests/%s/workflowstart', rawurlencode($number)));
     }
 
     public function attachDocument(string $number, string $filename, string $content): void

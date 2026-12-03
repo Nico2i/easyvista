@@ -13,6 +13,8 @@
             {% if sent.validator %}Elle part en validation auprès de «&nbsp;{{ sent.validator }}&nbsp;». {% endif %}Vous suivez son avancement dans «&nbsp;Mes demandes&nbsp;».
         {% endif %}
     </p>
+    {% if sent.questionnaireIssues %}<div class="alert info">{{ sent.questionnaireIssues }} réponse{{ sent.questionnaireIssues > 1 ? 's' }} au questionnaire n'{{ sent.questionnaireIssues > 1 ? 'ont' : 'a' }} pas pu être enregistrée{{ sent.questionnaireIssues > 1 ? 's' }} dans le formulaire EasyVista ; toutes vos réponses figurent dans la description de la demande.</div>{% endif %}
+    {% if sent.workflowFailed %}<div class="alert info">Votre demande est enregistrée, mais son traitement n'a pas démarré automatiquement : la DSN en est informée.</div>{% endif %}
     {% if sent.attachmentFailed %}<div class="alert info">Votre pièce jointe n'a pas pu être transmise. Vous pourrez l'envoyer en répondant au courriel de prise en charge.</div>{% endif %}
     <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
         <a class="btn" href="{{ path('app_ticket_show', {number: sent.number, statut: 'toutes'}) }}">Voir mes demandes</a>
