@@ -176,7 +176,7 @@ Un questionnaire en **plusieurs sections** devient un **assistant** : une étape
    ```
 5. Vérifier :
    ```powershell
-   docker compose exec app php bin/console calipso:easyvista:check --service="Demander une dérogation Firewall"
+   docker compose exec app php bin/console calipso:easyvista:check --service="derogation firewall"
    ```
    La commande affiche la connexion, les questionnaires candidats du service, puis chaque section avec ses questions, types, choix, conditions et le mode d'enregistrement de la réponse (API ou description).
 

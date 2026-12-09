@@ -172,17 +172,16 @@ final class CheckEasyVistaCommand extends Command
             }
         }
         if (null === $serviceTitle || '' === $serviceTitle) {
-            $io->writeln('Pour afficher le questionnaire d\'un service : --service="Demander une dérogation Firewall"');
+            $io->writeln('Pour afficher le questionnaire d\'un service : --service="derogation firewall" (sans accents : quelques mots de l\'intitulé suffisent)');
 
             return true;
         }
 
-        $service = $this->catalog->service($serviceTitle);
+        $service = $this->findService($io, $serviceTitle);
         if (null === $service) {
-            $io->warning('Service inconnu du catalogue : '.$serviceTitle);
-
             return false;
         }
+        $io->writeln('Service : <info>'.$service->title.'</info>');
         if ($this->database->isConfigured()) {
             // Entrées du catalogue portant cet intitulé, et ce qui part dans POST /requests (CODE, sinon GUID)
             $rows = [];
@@ -226,5 +225,39 @@ final class CheckEasyVistaCommand extends Command
         }
 
         return true;
+    }
+
+    /**
+     * Service désigné par son intitulé exact ou par quelques mots, accents facultatifs : les terminaux Windows
+     * (PowerShell 5.1, terminal de VS Code) transmettent souvent mal les caractères accentués.
+     */
+    private function findService(SymfonyStyle $io, string $query): ?\App\Catalog\Model\ServiceItem
+    {
+        // Saisie en Windows-1252 (page de code du terminal) plutôt qu'en UTF-8
+        if (!mb_check_encoding($query, 'UTF-8')) {
+            $query = mb_convert_encoding($query, 'UTF-8', 'Windows-1252');
+        }
+        $exact = $this->catalog->service($query);
+        if (null !== $exact) {
+            return $exact;
+        }
+        $key = \App\Text\TextNormalizer::key($query);
+        $matches = array_values(array_filter(
+            $this->catalog->services(),
+            static fn ($s) => \App\Text\TextNormalizer::key($s->title) === $key || \App\Text\TextNormalizer::containsAll($s->title, $query),
+        ));
+        $same = array_values(array_filter($matches, static fn ($s) => \App\Text\TextNormalizer::key($s->title) === $key));
+        if (1 === \count($same) || 1 === \count($matches)) {
+            return $same[0] ?? $matches[0];
+        }
+        if ([] === $matches) {
+            $io->warning(sprintf('Aucun service ne correspond à « %s ». Essayez quelques mots sans accents, par exemple --service="derogation firewall".', $query));
+
+            return null;
+        }
+        $io->warning(sprintf('%d services correspondent à « %s » ; précisez :', \count($matches), $query));
+        $io->listing(array_map(static fn ($s) => $s->title, \array_slice($matches, 0, 15)));
+
+        return null;
     }
 }
