@@ -9,7 +9,7 @@ final class NewTicket
     public const REQUEST = 'd';
 
     public function __construct(
-        /** INCIDENT ou REQUEST (sert à l'affichage ; c'est le code catalogue qui décide pour EasyVista) */
+        /** INCIDENT ou REQUEST (sert à l'affichage ; c'est l'entrée du catalogue qui décide pour EasyVista) */
         public readonly string $kind,
         public readonly string $catalogCode,
         public readonly string $title,
@@ -22,7 +22,7 @@ final class NewTicket
         public readonly string $subject = '',
         /** null : réglage « lancer_workflow » ; false : démarrage plus tard (après les réponses au questionnaire) */
         public readonly ?bool $startWorkflow = null,
-        /** CATALOG_GUID ({…}), envoyé à la place de Catalog_Code quand le service n'a pas de code */
+        /** CATALOG_GUID ({…}) : seul identifiant du catalogue envoyé à POST /requests */
         public readonly string $catalogGuid = '',
     ) {
     }

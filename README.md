@@ -92,16 +92,15 @@ Les endpoints d'écriture (`POST /requests`, `/documents`, `/actions`) ne sont p
 
 ### 2.3 Récupérer les codes catalogue
 
-`POST /requests` attend un **`Catalog_Code`** (ou, à défaut, un `Catalog_GUID`). Calipso le retrouve dans cet ordre :
+Calipso envoie à `POST /requests` **uniquement `Catalog_GUID`** : EasyVista ne retrouve pas l'entrée du catalogue par `Catalog_Code` (anomalie EasyVista). Un code connu (colonne code de l'export CSV, option `--colonne-code` de l'import, voir § 4 ; réglages `code_incident_defaut` et `code_demande_generique`) sert seulement à retrouver le GUID. Ordre de recherche :
 
-1. colonne code de l'export CSV (option `--colonne-code` de l'import, voir § 4) ;
-2. base EasyVista, si `EASYVISTA_DATABASE_URL` est renseignée : `CODE`, ou `CATALOG_GUID` pour les entrées sans code ;
-3. table `data/catalog-codes.json`, produite par la commande suivante (facultative quand la base est configurée) :
+1. base EasyVista, si `EASYVISTA_DATABASE_URL` est renseignée : par le code, puis par le chemin (sujet d'incident) ou l'intitulé (service) ;
+2. table `data/catalog-codes.json` (intitulé / chemin → GUID), produite par la commande suivante (facultative quand la base est configurée) :
    ```powershell
    php bin/console calipso:catalogue:sync-codes
    ```
    Le catalogue est lu par pages de 500 entrées (moins si EasyVista répond « Not enough memory… ») ; la commande signale un catalogue incomplet ;
-4. à défaut, une recherche `GET /catalog-requests` à la volée (mise en cache 24 h).
+3. à défaut, une recherche `GET /catalog-requests` à la volée (par le code, puis le chemin ou l'intitulé ; mise en cache 24 h).
 
 ### 2.4 Points à vérifier sur votre instance
 
@@ -154,7 +153,7 @@ Un questionnaire en **plusieurs sections** devient un **assistant** : une étape
 | `document` | fichier, joint à la demande |
 | `sql`, `grid` | saisie libre (reprise dans la description) |
 
-**Entrée du catalogue** : avec la base EasyVista, le service est retrouvé par son intitulé (`SD_CATALOG.TITLE_FR`) et le sujet d'incident par son chemin (`SD_CATALOG_PATH`), entrées terminées exclues. La demande est créée avec `Catalog_Code` s'il existe, sinon avec `Catalog_GUID` : beaucoup de services n'ont pas de code.
+**Entrée du catalogue** : avec la base EasyVista, le service est retrouvé par son intitulé (`SD_CATALOG.TITLE_FR`) et le sujet d'incident par son chemin (`SD_CATALOG_PATH`), entrées terminées exclues. La demande est créée avec son `Catalog_GUID` uniquement.
 
 **Écriture** (API) : la demande est créée **sans démarrer le workflow**, chaque réponse est enregistrée (`POST /questions-result/{id interne}/{question}`, ou `PUT` si la ligne existe), puis le workflow démarre (`PUT /requests/{rfc}/workflowstart`), pour que validations et notifications voient les réponses. Toutes les réponses sont aussi **recopiées dans la description**, section par section : les questions que l'API refuse (`IS_REST_SUPPORTED = 0`) y figurent quand même. Les champs de réponse par type (`RESULT`, `RESULT_DATE`…) se règlent dans le back-office, page EasyVista. **À VÉRIFIER** sur une première demande réelle.
 

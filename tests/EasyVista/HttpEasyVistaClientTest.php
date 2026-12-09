@@ -38,7 +38,7 @@ final class HttpEasyVistaClientTest extends TestCase
         $client = new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger(), token: 'abc');
         $number = $client->createTicket(new NewTicket(
             NewTicket::INCIDENT, 'INC_IMP', 'Imprimante : bourrage', "Ligne 1\nLigne <2>", 'MARTIN Camille', 'camille@example.org',
-            new Employee('1001', 'agent.demo', 'MARTIN Camille', 'camille@example.org'), 2,
+            new Employee('1001', 'agent.demo', 'MARTIN Camille', 'camille@example.org'), 2, catalogGuid: '{0F05FE8E-E487-4449-888E-2A7C066EC205}',
         ));
 
         self::assertSame('I261127_000042', $number);
@@ -46,7 +46,8 @@ final class HttpEasyVistaClientTest extends TestCase
         self::assertSame('https://ev.example/api/v1/50004/requests', $captured['url']);
         self::assertContains('Authorization: Bearer abc', $captured['headers']);
         $r = $captured['body']['requests'][0];
-        self::assertSame('INC_IMP', $r['Catalog_Code']);
+        self::assertSame('{0F05FE8E-E487-4449-888E-2A7C066EC205}', $r['Catalog_GUID'], 'uniquement le GUID');
+        self::assertArrayNotHasKey('Catalog_Code', $r);
         self::assertSame(2, $r['Urgency_ID']);
         self::assertSame('camille@example.org', $r['Recipient_Mail']);
         self::assertSame('camille@example.org', $r['Requestor_Mail']);
@@ -284,14 +285,47 @@ final class HttpEasyVistaClientTest extends TestCase
         self::assertSame(1, \count(array_keys($calls, 'groups/47')), 'nom du groupe mis en cache');
     }
 
-    public function testFindCatalogCodeMatchesTitle(): void
+    public function testFindCatalogEntryReturnsTheGuidOfTheExactTitle(): void
     {
         $http = new MockHttpClient(new JsonMockResponse(['records' => [
-            ['CODE' => 'S_OTHER', 'TITLE_FR' => 'Demander un écran géant'],
-            ['CODE' => 'S_ECRAN', 'TITLE_FR' => "Demander un écran d'ordinateur"],
+            ['CODE' => 'S_OTHER', 'CATALOG_GUID' => '11111111-0000-4000-8000-000000000000', 'TITLE_FR' => 'Demander un écran géant'],
+            ['CODE' => '', 'CATALOG_GUID' => '{22222222-0000-4000-8000-00000000abcd}', 'TITLE_FR' => "Demander un écran d'ordinateur"],
         ]]), 'https://ev.example/api/v1/50004/');
 
-        self::assertSame('S_ECRAN', (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->findCatalogCode("Demander un écran d'ordinateur"));
+        $ref = (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->findCatalogEntry("Demander un écran d'ordinateur");
+        self::assertSame('{22222222-0000-4000-8000-00000000ABCD}', $ref?->guid);
+    }
+
+    public function testFindCatalogEntryByCodeReadsTheGuidFromTheEntryWhenTheListOmitsIt(): void
+    {
+        $urls = [];
+        $http = new MockHttpClient(function (string $method, string $url) use (&$urls) {
+            $urls[] = urldecode($url);
+
+            return str_contains($url, 'catalog-requests/321')
+                ? new JsonMockResponse(['CATALOG_GUID' => '0F05FE8E-E487-4449-888E-2A7C066EC205', 'CODE' => 'S_321'])
+                : new JsonMockResponse(['records' => [['HREF' => 'https://ev.example/api/v1/50004/catalog-requests/321', 'CODE' => 'S_321']]]);
+        }, 'https://ev.example/api/v1/50004/');
+
+        $ref = (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->findCatalogEntry('x', null, 'S_321');
+        self::assertStringContainsString('search=code:"S_321"', $urls[0]);
+        self::assertSame('{0F05FE8E-E487-4449-888E-2A7C066EC205}', $ref?->guid);
+        self::assertSame('S_321', $ref?->code);
+    }
+
+    public function testFindCatalogEntryWithoutResultIsNull(): void
+    {
+        $http = new MockHttpClient(new JsonMockResponse(['error' => 'No record found'], ['http_code' => 404]), 'https://ev.example/api/v1/50004/');
+
+        self::assertNull((new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->findCatalogEntry('Inconnu'));
+    }
+
+    public function testTicketWithoutGuidIsNotSent(): void
+    {
+        $http = new MockHttpClient(static fn () => throw new \LogicException('aucun appel attendu'), 'https://ev.example/api/v1/50004/');
+
+        $this->expectException(EasyVistaException::class);
+        (new HttpEasyVistaClient($http, self::OPTIONS, new NullLogger()))->createTicket(new NewTicket(NewTicket::REQUEST, 'S_321', 'Titre', 'x', 'MARTIN Camille'));
     }
 
     public function testCatalogIsReadByPagesAndShrinksThePageOnMemoryError(): void
@@ -306,7 +340,7 @@ final class HttpEasyVistaClientTest extends TestCase
             $start = (int) ($q['start'] ?? 0);
             $records = [];
             for ($i = $start; $i < min($start + 250, 300); ++$i) {
-                $records[] = ['HREF' => 'https://ev.example/api/v1/50004/catalog-requests/'.$i, 'CODE' => 0 === $i % 3 ? '' : 'C'.$i, 'TITLE_FR' => 'Service '.$i];
+                $records[] = ['HREF' => 'https://ev.example/api/v1/50004/catalog-requests/'.$i, 'CODE' => 'C'.$i, 'CATALOG_GUID' => 0 === $i % 3 ? '' : sprintf('%08d-0000-4000-8000-000000000000', $i), 'TITLE_FR' => 'Service '.$i];
             }
 
             return new JsonMockResponse(['record_count' => (string) \count($records), 'total_record_count' => '300', 'records' => $records]);
@@ -317,7 +351,7 @@ final class HttpEasyVistaClientTest extends TestCase
 
         self::assertSame(['500', '250', '250'], array_column($calls, 'max_rows'), 'page divisée par deux après l\'erreur mémoire');
         self::assertSame('250', $calls[2]['start']);
-        self::assertCount(200, $codes, 'entrées sans code ignorées');
+        self::assertCount(200, $codes, 'entrées sans GUID ignorées');
         self::assertSame(['read' => 300, 'total' => 300], $entries->getReturn());
     }
 
@@ -330,7 +364,7 @@ final class HttpEasyVistaClientTest extends TestCase
 
             return new JsonMockResponse([
                 'total_record_count' => '900',
-                'records' => [['HREF' => 'x/'.$page, 'CODE' => 'C'.$page, 'TITLE_FR' => 'T'.$page]],
+                'records' => [['HREF' => 'x/'.$page, 'CODE' => 'C'.$page, 'CATALOG_GUID' => $page.'0000000-0000-4000-8000-000000000000', 'TITLE_FR' => 'T'.$page]],
                 // La page 2 renvoie encore le lien vers elle-même : pas de boucle infinie
                 'next' => ['HREF' => 'https://ev.example/api/v1/50004/catalog-requests?page=2'],
             ]);

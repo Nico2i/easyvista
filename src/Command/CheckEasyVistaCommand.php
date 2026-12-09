@@ -144,7 +144,7 @@ final class CheckEasyVistaCommand extends Command
                 $ok = false;
             }
         }
-        $io->table(['Élément du catalogue', 'Code EasyVista'], $rows);
+        $io->table(['Élément du catalogue', 'Catalog_GUID envoyé (code)'], $rows);
 
         $ok = $this->checkQuestionnaires($io, $input->getOption('service')) && $ok;
 

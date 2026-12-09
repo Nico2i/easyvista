@@ -6,7 +6,9 @@ use App\EasyVista\Dto\CatalogRef;
 use Psr\Log\LoggerInterface;
 
 /**
- * Retrouve une entrée du catalogue dans la base EasyVista (lecture seule) : CODE, ou à défaut CATALOG_GUID.
+ * Retrouve une entrée du catalogue dans la base EasyVista (lecture seule) et son CATALOG_GUID
+ * (seul identifiant accepté par POST /requests) :
+ *  - par son code (SD_CATALOG.CODE : colonne code de l'export, réglages code_incident_defaut / code_demande_generique) ;
  *  - service : par son intitulé (SD_CATALOG.TITLE_FR) ;
  *  - sujet d'incident : par son chemin complet (SD_CATALOG_PATH.SD_CATALOG_PATH_FR), puis par son nom.
  * Les entrées terminées (END_DATE passée) sont écartées.
@@ -22,6 +24,11 @@ class CatalogDatabaseLookup
     public function isAvailable(): bool
     {
         return $this->db->isConfigured();
+    }
+
+    public function byCode(string $code): ?CatalogRef
+    {
+        return $this->find('c.CODE = :value', $code);
     }
 
     public function byTitle(string $title): ?CatalogRef
@@ -93,8 +100,8 @@ class CatalogDatabaseLookup
             return null;
         }
         $row = array_change_key_case($row, \CASE_UPPER);
-        $code = trim((string) ($row['CODE'] ?? ''));
+        $ref = new CatalogRef((string) ($row['CATALOG_GUID'] ?? ''), trim((string) ($row['CODE'] ?? '')));
 
-        return '' !== $code ? new CatalogRef($code) : CatalogRef::fromGuid((string) ($row['CATALOG_GUID'] ?? ''));
+        return $ref->hasGuid() ? $ref : null;
     }
 }

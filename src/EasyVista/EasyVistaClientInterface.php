@@ -2,6 +2,7 @@
 
 namespace App\EasyVista;
 
+use App\EasyVista\Dto\CatalogRef;
 use App\EasyVista\Dto\Employee;
 use App\EasyVista\Dto\NewTicket;
 use App\EasyVista\Dto\Ticket;
@@ -102,14 +103,15 @@ interface EasyVistaClientInterface
     public function addMessage(string $number, string $message, Employee $author): void;
 
     /**
-     * Code catalogue (SD_CATALOG.CODE) d'un service ou d'un sujet d'incident, par son intitulé ou son chemin.
+     * Entrée du catalogue (CATALOG_GUID et code) d'un service ou d'un sujet d'incident :
+     * par son code s'il est connu, sinon par son chemin (incident) ou son intitulé (service).
      */
-    public function findCatalogCode(string $title, ?string $path = null): ?string;
+    public function findCatalogEntry(string $title, ?string $path = null, ?string $code = null): ?CatalogRef;
 
     /**
-     * Tout le catalogue : code, intitulé et chemin de chaque entrée (synchronisation des codes).
+     * Tout le catalogue : GUID, code, intitulé et chemin de chaque entrée (synchronisation).
      *
-     * @return iterable<array{code: string, title: string, path: string}>
+     * @return iterable<array{guid: string, code: string, title: string, path: string}>
      */
     public function listCatalogEntries(): iterable;
 }

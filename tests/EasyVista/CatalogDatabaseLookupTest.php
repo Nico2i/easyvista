@@ -58,7 +58,7 @@ final class CatalogDatabaseLookupTest extends TestCase
     public function testResolverPrefersTheDatabaseAndReturnsTheGuid(): void
     {
         $api = $this->createMock(EasyVistaClientInterface::class);
-        $api->expects(self::never())->method('findCatalogCode');
+        $api->expects(self::never())->method('findCatalogEntry');
         $resolver = new CatalogCodeResolver($api, new ArrayAdapter(), '/nexiste/pas.json', ['prefixe_incidents' => 'Incidents/IT'], $this->lookup);
 
         $ref = $resolver->forService('Demander une dérogation Firewall');
@@ -67,5 +67,41 @@ final class CatalogDatabaseLookupTest extends TestCase
 
         $incident = $resolver->forIncident(new IncidentSubject('Imprimante', 'Equipement de proximité/Impression', 'eqp'));
         self::assertSame('{CCCCCCCC-0000-4000-8000-000000000030}', $incident->guid);
+    }
+
+    public function testKnownCodeOnlyServesToFindTheGuid(): void
+    {
+        $api = $this->createMock(EasyVistaClientInterface::class);
+        $api->expects(self::never())->method('findCatalogEntry');
+        $resolver = new CatalogCodeResolver($api, new ArrayAdapter(), '/nexiste/pas.json', ['code_incident_defaut' => 'I_IMP_AUTRE'], $this->lookup);
+
+        // Code de l'export CSV : le GUID de l'entrée est envoyé, pas le code
+        $ref = $resolver->forService('Demander un écran d\'ordinateur', 'S_ECRAN');
+        self::assertSame('{BBBBBBBB-0000-4000-8000-000000000000}', $ref->guid);
+        self::assertSame('S_ECRAN', $ref->code);
+
+        self::assertSame('{DDDDDDDD-0000-4000-8000-000000000031}', $resolver->forIncident(null)->guid, 'code_incident_defaut → GUID');
+    }
+
+    public function testWithoutDatabaseTheGuidComesFromTheApiAndIsCached(): void
+    {
+        $api = $this->createMock(EasyVistaClientInterface::class);
+        $api->expects(self::once())->method('findCatalogEntry')
+            ->with('Demander une dérogation Firewall', null, null)
+            ->willReturn(new \App\EasyVista\Dto\CatalogRef('6f1c2e3a-0000-4000-8000-000000000001'));
+        $resolver = new CatalogCodeResolver($api, new ArrayAdapter(), '/nexiste/pas.json', []);
+
+        self::assertSame('{6F1C2E3A-0000-4000-8000-000000000001}', $resolver->forService('Demander une dérogation Firewall')->guid);
+        self::assertSame('{6F1C2E3A-0000-4000-8000-000000000001}', $resolver->forService('Demander une dérogation Firewall')->guid);
+    }
+
+    public function testMissingGuidIsReported(): void
+    {
+        $api = $this->createMock(EasyVistaClientInterface::class);
+        $api->method('findCatalogEntry')->willReturn(null);
+        $resolver = new CatalogCodeResolver($api, new ArrayAdapter(), '/nexiste/pas.json', []);
+
+        $this->expectException(\App\EasyVista\Exception\CatalogCodeNotFoundException::class);
+        $resolver->forService('Inconnu');
     }
 }

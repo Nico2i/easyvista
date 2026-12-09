@@ -14,11 +14,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Télécharge le catalogue EasyVista (GET /catalog-requests) et écrit data/catalog-codes.json :
- * la correspondance intitulé / chemin → code catalogue utilisée à la création des demandes.
+ * la correspondance intitulé / chemin → GUID du catalogue (Catalog_GUID) utilisé à la création des demandes.
  * Lecture par pages (le serveur EasyVista manque de mémoire sur une requête unique). À relancer quand le catalogue évolue.
  * Facultatif quand la base EasyVista est configurée : codes et GUID y sont lus directement.
  */
-#[AsCommand(name: 'calipso:catalogue:sync-codes', description: 'Récupère les codes catalogue depuis l\'API EasyVista')]
+#[AsCommand(name: 'calipso:catalogue:sync-codes', description: 'Récupère les GUID du catalogue depuis l\'API EasyVista')]
 final class SyncCatalogCodesCommand extends Command
 {
     public function __construct(
@@ -45,12 +45,12 @@ final class SyncCatalogCodesCommand extends Command
             foreach ($entries as $entry) {
                 ++$n;
                 if ('' !== $entry['title']) {
-                    $titles[TextNormalizer::key($entry['title'])] ??= $entry['code'];
+                    $titles[TextNormalizer::key($entry['title'])] ??= $entry['guid'];
                 }
                 if ('' !== $entry['path']) {
-                    $paths[TextNormalizer::key($entry['path'])] ??= $entry['code'];
+                    $paths[TextNormalizer::key($entry['path'])] ??= $entry['guid'];
                     if ('' !== $entry['title'] && !str_ends_with($entry['path'], $entry['title'])) {
-                        $paths[TextNormalizer::key($entry['path'].'/'.$entry['title'])] ??= $entry['code'];
+                        $paths[TextNormalizer::key($entry['path'].'/'.$entry['title'])] ??= $entry['guid'];
                     }
                 }
             }

@@ -2,6 +2,7 @@
 
 namespace App\EasyVista;
 
+use App\EasyVista\Dto\CatalogRef;
 use App\EasyVista\Dto\Employee;
 use App\EasyVista\Dto\NewTicket;
 use App\EasyVista\Dto\Ticket;
@@ -252,10 +253,12 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
 
     public function createTicket(NewTicket $ticket): string
     {
+        // Uniquement le GUID : EasyVista ne retrouve pas l'entrée du catalogue par Catalog_Code (anomalie EasyVista)
+        if ('' === $ticket->catalogGuid) {
+            throw new EasyVistaException(sprintf('GUID du catalogue inconnu pour « %s » : la demande ne peut pas être créée.', '' !== $ticket->subject ? $ticket->subject : $ticket->title));
+        }
         $payload = array_filter([
-            // Code catalogue, ou GUID pour les services qui n'ont pas de code
-            'Catalog_Code' => $ticket->catalogCode,
-            'Catalog_GUID' => '' === $ticket->catalogCode ? $ticket->catalogGuid : '',
+            'Catalog_GUID' => $ticket->catalogGuid,
             'TITLE' => mb_substr($ticket->title, 0, 250),
             'Description' => nl2br(htmlspecialchars($ticket->description, \ENT_QUOTES)),
             'Recipient_Name' => $ticket->recipientName,
@@ -275,7 +278,7 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
             $response = $this->request('POST', 'requests', ['json' => ['requests' => [$payload]]]);
         } catch (EasyVistaException $e) {
             // GUID refusé avec accolades (format de la base) : nouvel essai sans accolades (format des exemples de l'API)
-            if (404 !== $e->getStatusCode() || !isset($payload['Catalog_GUID']) || !str_starts_with($payload['Catalog_GUID'], '{')) {
+            if (404 !== $e->getStatusCode() || !str_starts_with($payload['Catalog_GUID'], '{')) {
                 throw $e;
             }
             $payload['Catalog_GUID'] = trim($payload['Catalog_GUID'], '{}');
@@ -288,7 +291,7 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         if ('' === $number) {
             throw new EasyVistaException('EasyVista n\'a pas renvoyé le numéro de la demande créée.');
         }
-        $this->logger->info('EasyVista : {number} créé (catalogue {code})', ['number' => $number, 'code' => '' !== $ticket->catalogCode ? $ticket->catalogCode : $ticket->catalogGuid]);
+        $this->logger->info('EasyVista : {number} créé (catalogue {guid}, code {code})', ['number' => $number, 'guid' => $payload['Catalog_GUID'], 'code' => $ticket->catalogCode]);
 
         return $number;
     }
@@ -637,28 +640,53 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         ]]]);
     }
 
-    public function findCatalogCode(string $title, ?string $path = null): ?string
+    public function findCatalogEntry(string $title, ?string $path = null, ?string $code = null): ?CatalogRef
     {
         $lang = $this->lang();
-        $search = null !== $path
-            ? sprintf('catalog_requests_path.sd_catalog_path_%s:"%s"', $lang, self::quote($path))
-            : sprintf('title_%s:"%s"', $lang, self::quote($title));
+        $search = match (true) {
+            null !== $code && '' !== $code => sprintf('code:"%s"', self::quote($code)),
+            null !== $path => sprintf('catalog_requests_path.sd_catalog_path_%s:"%s"', $lang, self::quote($path)),
+            default => sprintf('title_%s:"%s"', $lang, self::quote($title)),
+        };
 
-        $data = $this->getJson('catalog-requests', ['max_rows' => 10, 'fields' => 'code,title_'.$lang, 'search' => $search]);
+        try {
+            $data = $this->getJson('catalog-requests', ['max_rows' => 10, 'fields' => 'code,catalog_guid,title_'.$lang, 'search' => $search]);
+        } catch (EasyVistaException $e) {
+            // Recherche sans résultat : EasyVista répond 404
+            if (404 === $e->getStatusCode()) {
+                return null;
+            }
+            throw $e;
+        }
         $wanted = TextNormalizer::key($title);
-        $fallback = null;
+        $chosen = null;
         foreach ($data['records'] ?? [] as $record) {
-            $code = (string) self::field($record, 'CODE');
-            if ('' === $code) {
+            if (!\is_array($record)) {
                 continue;
             }
-            if (TextNormalizer::key((string) self::field($record, 'TITLE_'.strtoupper($lang))) === $wanted) {
-                return $code;
+            $exact = (null !== $code && '' !== $code) || TextNormalizer::key((string) self::field($record, 'TITLE_'.strtoupper($lang))) === $wanted;
+            if ($exact) {
+                $chosen = $record;
+                break;
             }
-            $fallback ??= $code;
+            // Par le chemin, le premier résultat convient ; par l'intitulé, seule une correspondance exacte
+            $chosen ??= null !== $path ? $record : null;
+        }
+        if (null === $chosen) {
+            return null;
         }
 
-        return null !== $path ? $fallback : null;
+        $guid = (string) (self::field($chosen, 'CATALOG_GUID') ?? '');
+        $href = (string) (self::field($chosen, 'HREF') ?? '');
+        if ('' === $guid && '' !== $href) {
+            // GUID absent de la liste : fiche de l'entrée (GET /catalog-requests/{id})
+            $detail = $this->decode($this->request('GET', $href));
+            $record = \is_array($detail['records'][0] ?? null) ? $detail['records'][0] : $detail;
+            $guid = (string) (self::field($record, 'CATALOG_GUID') ?? '');
+        }
+        $ref = new CatalogRef($guid, (string) (self::field($chosen, 'CODE') ?? ''));
+
+        return $ref->hasGuid() ? $ref : null;
     }
 
     /**
@@ -671,7 +699,7 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
     {
         $lang = $this->lang();
         $size = self::CATALOG_PAGE_SIZE;
-        $base = ['fields' => sprintf('code,title_%s,catalog_request_path', $lang)];
+        $base = ['fields' => sprintf('code,catalog_guid,title_%s,catalog_request_path', $lang)];
         $path = 'catalog-requests';
         $query = $base + ['max_rows' => $size];
         $seen = [];
@@ -701,12 +729,13 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
                 $seen[$key] = true;
                 ++$new;
                 ++$read;
-                $code = (string) self::field($record, 'CODE');
-                if ('' === $code) {
+                $guid = CatalogRef::normalize((string) (self::field($record, 'CATALOG_GUID') ?? ''));
+                if ('' === $guid) {
                     continue;
                 }
                 yield [
-                    'code' => $code,
+                    'guid' => $guid,
+                    'code' => (string) (self::field($record, 'CODE') ?? ''),
                     'title' => (string) self::field($record, 'TITLE_'.strtoupper($lang)),
                     'path' => (string) (self::field($record, 'CATALOG_REQUEST_PATH') ?? self::field($record, 'CATALOG_REQUESTS_PATH.SD_CATALOG_PATH_'.strtoupper($lang)) ?? ''),
                 ];

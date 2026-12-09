@@ -3,32 +3,40 @@
 namespace App\EasyVista\Dto;
 
 /**
- * Entrée du catalogue EasyVista à utiliser pour créer une demande (POST /requests) :
- * Catalog_Code si le service a un code, sinon Catalog_GUID (beaucoup de services n'ont pas de CODE).
+ * Entrée du catalogue EasyVista (service ou sujet d'incident) à utiliser pour créer une demande.
+ * POST /requests reçoit uniquement Catalog_GUID : EasyVista ne retrouve pas l'entrée par Catalog_Code.
+ * Le code n'est gardé que pour l'affichage et les journaux.
  */
 final class CatalogRef
 {
-    public function __construct(
-        public readonly string $code = '',
-        /** CATALOG_GUID au format attendu par l'API : {XXXXXXXX-XXXX-…} */
-        public readonly string $guid = '',
-    ) {
+    /** CATALOG_GUID au format {XXXXXXXX-XXXX-…} */
+    public readonly string $guid;
+
+    public function __construct(string $guid = '', public readonly string $code = '')
+    {
+        $this->guid = self::normalize($guid);
     }
 
-    public static function fromGuid(string $guid): self
+    public static function normalize(string $guid): string
     {
-        $guid = strtoupper(trim($guid, " \t{}"));
+        $guid = strtoupper(trim($guid, " \t\r\n{}"));
 
-        return new self('', '' === $guid ? '' : '{'.$guid.'}');
+        return '' === $guid ? '' : '{'.$guid.'}';
     }
 
-    public function isEmpty(): bool
+    /** Vrai pour une valeur au format GUID (avec ou sans accolades). */
+    public static function looksLikeGuid(string $value): bool
     {
-        return '' === $this->code && '' === $this->guid;
+        return 1 === preg_match('/^\{?[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\}?$/i', trim($value));
+    }
+
+    public function hasGuid(): bool
+    {
+        return '' !== $this->guid;
     }
 
     public function label(): string
     {
-        return '' !== $this->code ? $this->code : $this->guid;
+        return '' !== $this->code ? sprintf('%s (code %s)', $this->guid, $this->code) : $this->guid;
     }
 }

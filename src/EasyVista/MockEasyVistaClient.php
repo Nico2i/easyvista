@@ -2,6 +2,7 @@
 
 namespace App\EasyVista;
 
+use App\EasyVista\Dto\CatalogRef;
 use App\EasyVista\Dto\Employee;
 use App\EasyVista\Dto\NewTicket;
 use App\EasyVista\Dto\Ticket;
@@ -325,9 +326,12 @@ class MockEasyVistaClient implements EasyVistaClientInterface
         return null;
     }
 
-    public function findCatalogCode(string $title, ?string $path = null): ?string
+    public function findCatalogEntry(string $title, ?string $path = null, ?string $code = null): ?CatalogRef
     {
-        return 'SIMU_'.strtoupper(substr(md5($path ?? $title), 0, 6));
+        $h = md5($code ?? $path ?? $title);
+        $guid = sprintf('%s-%s-%s-%s-%s', substr($h, 0, 8), substr($h, 8, 4), substr($h, 12, 4), substr($h, 16, 4), substr($h, 20, 12));
+
+        return new CatalogRef($guid, $code ?? 'SIMU_'.strtoupper(substr($h, 0, 6)));
     }
 
     public function listCatalogEntries(): iterable
