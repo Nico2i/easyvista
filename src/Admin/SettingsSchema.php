@@ -134,7 +134,7 @@ final class SettingsSchema
                     [
                         'title' => 'Accueil et pied de page',
                         'fields' => [
-                            ['id' => 'raccourcis', 'param' => 'calipso.raccourcis', 'type' => 'lines', 'label' => 'Services fréquents (accueil)', 'help' => 'Intitulés exacts du catalogue, un par ligne.', 'services' => true],
+                            ['id' => 'raccourcis', 'param' => 'calipso.raccourcis', 'type' => 'lines', 'label' => 'Services fréquents (accueil)', 'help' => 'L\'accueil montre les 10 demandes que l\'agent a le plus faites (base EasyVista, 24 derniers mois), complétées par cette liste. Intitulés exacts du catalogue, un par ligne.', 'services' => true],
                             [
                                 'id' => 'portail_liens', 'param' => 'calipso.portail', 'key' => 'liens_pied_de_page', 'type' => 'table', 'label' => 'Liens du pied de page',
                                 'columns' => [

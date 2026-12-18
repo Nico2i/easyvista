@@ -5,6 +5,7 @@ namespace App\Catalog;
 use App\Catalog\Model\AccessResource;
 use App\Catalog\Model\IncidentSubject;
 use App\Catalog\Model\ServiceItem;
+use App\Text\TextNormalizer;
 
 /**
  * Catalogue compacté (data/catalogue.json), produit par la commande calipso:catalogue:import
@@ -24,6 +25,8 @@ class Catalog
     private array $services = [];
     /** @var array<string, AccessResource> */
     private array $access = [];
+    /** @var array<string, array<string, mixed>>|null */
+    private ?array $byTitleKey = null;
 
     /**
      * @param array<string, array{libelle: string, description: string, icone: string}> $families
@@ -74,6 +77,29 @@ class Catalog
         $this->load();
 
         return $this->services[$title] ?? null;
+    }
+
+    /**
+     * Service ou accès (ressource + action) correspondant à un intitulé du catalogue EasyVista, à la casse,
+     * aux accents et aux espaces près.
+     *
+     * @return array{service: ServiceItem}|array{resource: AccessResource, action: int}|null
+     */
+    public function byCatalogTitle(string $title): ?array
+    {
+        if (null === $this->byTitleKey) {
+            $this->byTitleKey = [];
+            foreach ($this->services() as $s) {
+                $this->byTitleKey[TextNormalizer::key($s->title)] ??= ['service' => $s];
+            }
+            foreach ($this->accessResources() as $r) {
+                foreach ($r->allowedActions() as $action) {
+                    $this->byTitleKey[TextNormalizer::key($r->serviceTitle($action))] ??= ['resource' => $r, 'action' => $action];
+                }
+            }
+        }
+
+        return $this->byTitleKey[TextNormalizer::key($title)] ?? null;
     }
 
     /** @return list<ServiceItem> */

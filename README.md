@@ -201,7 +201,11 @@ Vérifier la situation d'un agent :
 ```powershell
 docker compose exec app php bin/console calipso:easyvista:check CARDONNI
 ```
-La ligne « Périmètres » donne son entité, sa localisation et ses fonctions.
+La ligne « Périmètres » donne son entité, sa localisation et ses fonctions, suivie de ses demandes les plus faites.
+
+### 2.7 Services fréquents de l'accueil
+
+L'encadré **Services fréquents** montre les **10 demandes que l'agent connecté a le plus faites** : demandes dont il est le demandeur (`SD_REQUEST.REQUESTOR_ID`) sur les 24 derniers mois, comptées par intitulé du service choisi à la création (`INITIAL_SD_CATALOG_ID` : une requalification ne change rien), erreurs de saisie écartées. Seules restent celles que Calipso propose (catalogue `Demande de service/DSI`, périmètres, demandes réservées) ; une demande d'accès mène directement au formulaire de la ressource. S'il en manque, la liste du back-office (Portail → « Services fréquents ») complète ; sans base EasyVista, cette liste est seule affichée. Mis en cache 10 minutes.
 
 ## 3. Déploiement
 

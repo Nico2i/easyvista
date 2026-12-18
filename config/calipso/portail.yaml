@@ -18,7 +18,8 @@ parameters:
             - { libelle: "Annuaire référent SI", url: "#" }
             - { libelle: "Mentions légales", url: "#" }
 
-    # Services proposés dans « Services fréquents » sur l'accueil (intitulés exacts du catalogue)
+    # « Services fréquents » de l'accueil : les 10 demandes que l'agent a le plus faites (base EasyVista),
+    # complétées par cette liste (intitulés exacts du catalogue) ; cette liste seule sans base EasyVista.
     calipso.raccourcis:
         - "Planifier une réunion au siège"
         - "Demander le référencement d'un nouvel espace GECO"

@@ -43,7 +43,7 @@
     {% if shortcuts %}
     <div class="panel">
         <h3>Services fréquents</h3>
-        <div class="fav">{% for t in shortcuts %}<a href="{{ path('app_request', {service: t}) }}">{{ t }}</a>{% endfor %}</div>
+        <div class="fav">{% for s in shortcuts %}<a href="{{ s.url }}">{{ s.title }}</a>{% endfor %}</div>
     </div>
     {% endif %}
     {{ ui.hotline(portail) }}

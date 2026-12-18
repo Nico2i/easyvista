@@ -18,6 +18,9 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class HomeController extends AbstractController
 {
+    /** Nombre de « Services fréquents » sur l'accueil */
+    private const SHORTCUTS = 10;
+
     /**
      * @param list<string> $examples
      * @param list<string> $situations
@@ -28,6 +31,7 @@ final class HomeController extends AbstractController
         private readonly Catalog $catalog,
         private readonly Orienter $orienter,
         private readonly \App\Perimeter\Eligibility $eligibility,
+        private readonly \App\EasyVista\RequestHistory $history,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.exemples")')] private readonly array $examples,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.situations")')] private readonly array $situations,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.raccourcis")')] private readonly array $shortcuts,
@@ -44,7 +48,7 @@ final class HomeController extends AbstractController
             'q' => $q,
             'examples' => $this->examples,
             'situations' => $this->situations,
-            'shortcuts' => array_values(array_filter($this->shortcuts, fn (string $t) => null !== $this->catalog->service($t) && $this->allows($t))),
+            'shortcuts' => $this->shortcuts(),
             'accessCount' => \count($this->catalog->accessResources()),
         ] + $this->resultsContext($q, $request->query->get('mode')));
     }
@@ -134,6 +138,44 @@ final class HomeController extends AbstractController
         $mode = \in_array($mode, [OrientationResult::PROBLEM, OrientationResult::NEED], true) ? $mode : $result->mode;
 
         return ['result' => $result, 'mode' => $mode];
+    }
+
+    /**
+     * « Services fréquents » : les demandes que l'agent connecté a le plus faites (base EasyVista, 24 derniers mois),
+     * parmi celles que Calipso propose et qui lui sont permises ; complétées par la liste du back-office.
+     *
+     * @return list<array{title: string, url: string}>
+     */
+    private function shortcuts(): array
+    {
+        $user = $this->getUser();
+        $titles = $user instanceof \App\Security\PortalUser ? $this->history->mostRequested($user->employee->id) : [];
+        $items = [];
+        foreach (array_merge($titles, $this->shortcuts) as $title) {
+            if (\count($items) >= self::SHORTCUTS) {
+                break;
+            }
+            $target = $this->catalog->byCatalogTitle($title);
+            if (null === $target) {
+                continue;
+            }
+            if (isset($target['service'])) {
+                $t = $target['service']->title;
+                if (isset($items[$t]) || !$this->allows($t)) {
+                    continue;
+                }
+                $items[$t] = ['title' => $t, 'url' => $this->generateUrl('app_request', ['service' => $t])];
+                continue;
+            }
+            $r = $target['resource'];
+            $t = $r->serviceTitle($target['action']);
+            if (isset($items[$t]) || ($user instanceof \App\Security\PortalUser && !$this->eligibility->allowsAccess($user, $r, $target['action']))) {
+                continue;
+            }
+            $items[$t] = ['title' => $t, 'url' => $this->generateUrl('app_access', ['ressource' => $r->name, 'action' => $target['action']])];
+        }
+
+        return array_values($items);
     }
 
     private function allows(string $title): bool

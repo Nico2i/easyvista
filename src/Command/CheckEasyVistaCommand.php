@@ -32,6 +32,7 @@ final class CheckEasyVistaCommand extends Command
         private readonly \App\Questionnaire\DatabaseQuestionnaireProvider $databaseQuestionnaires,
         private readonly \App\EasyVista\CatalogDatabaseLookup $catalogLookup,
         private readonly \App\Perimeter\Eligibility $eligibility,
+        private readonly \App\EasyVista\RequestHistory $history,
     ) {
         parent::__construct();
     }
@@ -93,6 +94,11 @@ final class CheckEasyVistaCommand extends Command
                             : sprintf('Périmètres : entité <info>%s</info> (LFT %s), localisation LFT %s, fonctions : %s',
                                 $scope->departmentLabel ?: '?', $scope->departmentLft ?? '—', $scope->locationLft ?? '—',
                                 $scope->functions ? $this->eligibility->functionsLabel($scope->functions) : 'aucune'));
+                        $frequent = $this->history->mostRequested($e->id);
+                        $io->writeln(sprintf('Demandes les plus faites (%d derniers mois, %d intitulés) :', \App\EasyVista\RequestHistory::MONTHS, \count($frequent)));
+                        foreach (\array_slice($frequent, 0, 15) as $i => $title) {
+                            $io->writeln(sprintf('  %2d. %s%s', $i + 1, $title, null === $this->catalog->byCatalogTitle($title) ? ' <comment>(hors du catalogue Calipso : non affichée)</comment>' : ''));
+                        }
                     }
                     if ($this->easyVista instanceof HttpEasyVistaClient) {
                         try {
