@@ -32,6 +32,7 @@ final class SubmitController extends AbstractController
         private readonly TicketSubmitter $submitter,
         private readonly Counters $counters,
         private readonly QuestionnaireProviderInterface $questionnaires,
+        private readonly \App\Perimeter\Eligibility $eligibility,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.conseils")')] private readonly array $tips,
     ) {
     }
@@ -92,6 +93,15 @@ final class SubmitController extends AbstractController
             ?? ('Demande générique' === $title ? new ServiceItem('Demande générique', 'proj') : null);
         if (null === $service) {
             $this->addFlash('error', 'Ce service n\'existe pas ou plus dans le catalogue.');
+
+            return $this->redirectToRoute('app_home');
+        }
+        // Périmètre (entité, site) et fonctions : la demande pour soi-même doit être possible pour l'afficher
+        if (!$this->eligibility->allows($this->portalUser(), $service->title)) {
+            $reserved = $this->eligibility->reservedFor($service->title);
+            $this->addFlash('error', [] !== $reserved
+                ? sprintf('« %s » est réservée aux %s.', $service->title, $this->eligibility->functionsLabel($reserved))
+                : sprintf('« %s » n\'est pas proposée pour votre entité ou votre site.', $service->title));
 
             return $this->redirectToRoute('app_home');
         }
@@ -156,11 +166,20 @@ final class SubmitController extends AbstractController
         if ('all' !== $type && !isset($this->catalog->accessTypes()[$type])) {
             $type = 'all';
         }
+        $user = $this->portalUser();
         $resource = $this->catalog->accessResource((string) $bag->get('ressource', ''));
         if (null !== $resource && !$resource->allows($action)) {
             $resource = null;
         }
         $error = null;
+        // Ressource hors du périmètre de l'agent (ou réservée à certaines fonctions) : retour à la liste
+        if (null !== $resource && !$this->eligibility->allowsAccess($user, $resource, $action)) {
+            $reserved = $this->eligibility->reservedFor($resource->serviceTitle($action), $resource->name);
+            $error = [] !== $reserved
+                ? sprintf('« %s » est réservé aux %s.', $resource->name, $this->eligibility->functionsLabel($reserved))
+                : sprintf('« %s » n\'est pas proposé pour votre entité ou votre site.', $resource->name);
+            $resource = null;
+        }
 
         if ($request->isMethod('POST') && null !== $resource) {
             try {
@@ -176,7 +195,7 @@ final class SubmitController extends AbstractController
 
         $resources = $resource ? [] : array_values(array_filter(
             $this->catalog->accessResources(),
-            static fn (AccessResource $r) => $r->allows($action),
+            fn (AccessResource $r) => $r->allows($action) && $this->eligibility->allowsAccess($user, $r, $action),
         ));
 
         return $this->render('submit/access.html.twig', [
@@ -184,7 +203,8 @@ final class SubmitController extends AbstractController
             'actions' => AccessResource::ACTIONS,
             'type' => $type,
             'types' => $this->catalog->accessTypes(),
-            'counts' => $this->catalog->accessCounts(),
+            // Compteurs des filtres : ressources réellement proposées à l'agent pour cette action
+            'counts' => array_count_values(array_map(static fn (AccessResource $r) => $r->type, $resources)),
             'resource' => $resource,
             'resources' => $resources,
             'accessEntries' => $this->catalog->accessEntriesCount(),

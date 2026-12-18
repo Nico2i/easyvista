@@ -53,6 +53,23 @@ parameters:
             list: [RESULT, RESULT_STRING_FR]
             radio: [RESULT, RESULT_STRING_FR]
 
+        # Périmètres des demandes de service (base EasyVista, EASYVISTA_DATABASE_URL) : une demande n'est proposée
+        # que si l'entité / la localisation du bénéficiaire fait partie de son périmètre (SD_CATALOG_DEPARTMENT,
+        # SD_CATALOG_LOCATION, sous-entités comprises). Vérifié à l'affichage et à l'envoi.
+        perimetres: true
+        # Fonctions d'encadrement : colonne de AM_EMPLOYEE qui vaut 1 pour l'agent. À VÉRIFIER
+        fonctions:
+            chef_unite: E_IS_UNITY_CHIEF
+            chef_service: E_IS_SERVICE_CHIEF
+            sous_directeur: E_IS_SUB_DIRECTOR
+            directeur_adjoint: E_IS_DIRECTOR_ADJ
+            directeur: E_IS_DIRECTOR
+            directeur_general: E_IS_GENERAL_DIRECTOR
+        # Demandes réservées à certaines fonctions (vérifié pour le demandeur). Services : intitulés exacts ou,
+        # pour un accès, nom de la ressource (toutes ses actions). Exemple :
+        #   - { services: ["Demander une étude d'opportunité MAREVA"], fonctions: [chef_service, directeur] }
+        services_reserves: []
+
         # Historique du panneau de détail (GET /actions)
         # Filtre des actions d'une demande. Variables : {request_id}, {rfc}. À VÉRIFIER
         recherche_actions: 'request_id:{request_id}'

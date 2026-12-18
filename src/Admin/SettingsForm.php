@@ -205,6 +205,10 @@ class SettingsForm
                 if (!$value && ($field['required'] ?? false)) {
                     $errors[] = $label.' : au moins une valeur.';
                 }
+                // Valeurs limitées à une liste (ex. clés de fonctions)
+                if (isset($field['choices']) && $unknown = array_diff($value, $field['choices'])) {
+                    $errors[] = sprintf('%s : valeur inconnue « %s » (attendu : %s).', $label, implode(', ', $unknown), implode(', ', $field['choices']));
+                }
 
                 return [$value, $errors];
 

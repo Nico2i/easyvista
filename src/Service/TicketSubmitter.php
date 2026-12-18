@@ -40,6 +40,7 @@ class TicketSubmitter
         private readonly LoggerInterface $logger,
         private readonly array $easyvistaOptions,
         private readonly array $portal,
+        private readonly ?\App\Perimeter\Eligibility $eligibility = null,
     ) {
     }
 
@@ -92,6 +93,7 @@ class TicketSubmitter
      */
     public function submitService(PortalUser $user, ServiceItem $service, string $details, int $quantity, Beneficiary $for, ?UploadedFile $file = null, ?Questionnaire $questionnaire = null, ?array $answers = null): SubmittedTicket
     {
+        $this->eligibility?->assertCanRequest($user, $service->title, $for);
         $this->checkFile($file);
         foreach ($answers['files'] ?? [] as $f) {
             $this->checkFile($f['file']);
@@ -207,6 +209,7 @@ class TicketSubmitter
             throw new \InvalidArgumentException('Cette action n\'est pas possible sur cette ressource.');
         }
         $title = $resource->serviceTitle($action);
+        $this->eligibility?->assertCanRequest($user, $title, $for, $resource->name);
         $lines = [];
         if ('' !== trim($why)) {
             $lines[] = 'Justification : '.trim($why);

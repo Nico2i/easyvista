@@ -31,6 +31,7 @@ final class CheckEasyVistaCommand extends Command
         private readonly \App\Questionnaire\QuestionnaireProviderInterface $questionnaires,
         private readonly \App\Questionnaire\DatabaseQuestionnaireProvider $databaseQuestionnaires,
         private readonly \App\EasyVista\CatalogDatabaseLookup $catalogLookup,
+        private readonly \App\Perimeter\Eligibility $eligibility,
     ) {
         parent::__construct();
     }
@@ -85,6 +86,14 @@ final class CheckEasyVistaCommand extends Command
                 if ($e) {
                     $io->writeln(sprintf('Agent %s : <info>%s</info> (%s, id %s, login EasyVista « %s »)', $login, $e->name, $e->email ?: 'sans e-mail', $e->id, $e->login));
                     $io->writeln(sprintf('Accès au back-office : %s', $this->admins->isAdmin($e) ? '<info>oui</info>' : '<comment>non</comment> (groupe attendu « '.($this->admins->adminGroup() ?: 'non défini').' »)'));
+                    if ($this->database->isConfigured()) {
+                        $scope = $this->eligibility->scopeOf(new \App\Security\PortalUser($e));
+                        $io->writeln(null === $scope
+                            ? '<comment>Périmètres : fiche AM_EMPLOYEE introuvable (EMPLOYEE_ID '.$e->id.') : seules les demandes sans périmètre seront proposées.</comment>'
+                            : sprintf('Périmètres : entité <info>%s</info> (LFT %s), localisation LFT %s, fonctions : %s',
+                                $scope->departmentLabel ?: '?', $scope->departmentLft ?? '—', $scope->locationLft ?? '—',
+                                $scope->functions ? $this->eligibility->functionsLabel($scope->functions) : 'aucune'));
+                    }
                     if ($this->easyVista instanceof HttpEasyVistaClient) {
                         try {
                             $groups = $this->easyVista->groupsOf($e);

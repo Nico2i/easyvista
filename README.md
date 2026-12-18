@@ -182,6 +182,21 @@ Un questionnaire en **plusieurs sections** devient un **assistant** : une étape
 
 Sans `EASYVISTA_DATABASE_URL`, le mode démonstration montre le questionnaire de la dérogation firewall ; en mode API, le formulaire générique est utilisé.
 
+### 2.6 Périmètres et demandes réservées
+
+Les demandes étant créées par le compte de l'API, EasyVista n'applique pas les périmètres de ses demandes de service : **Calipso les applique lui-même**, à partir de la base EasyVista (`EASYVISTA_DATABASE_URL`).
+
+- **Périmètre d'entité / de localisation** (`SD_CATALOG_DEPARTMENT`, `SD_CATALOG_LOCATION`, renseignés dans chaque demande de service d'EasyVista) : la demande n'est proposée que si l'entité du **bénéficiaire** est l'une de celles du périmètre ou en dépend (arbre `AM_DEPARTMENT`, sous-entités comprises), et de même pour sa localisation. Entité **et** localisation quand les deux sont renseignées ; sans périmètre, la demande est ouverte à tous. Exemple : `ContactDSN@cotesdarmor.fr` (périmètre DSN) n'est proposée qu'aux agents de la DSN et de ses services.
+- **Demandes réservées à des fonctions** (back-office → EasyVista → « Périmètres et fonctions ») : réservées au **demandeur** chef·fe d'unité, chef·fe de service, sous-directeur·rice, directeur·rice adjoint·e, directeur·rice ou directeur·rice général·e, lus dans `AM_EMPLOYEE` (`E_IS_UNITY_CHIEF`, `E_IS_SERVICE_CHIEF`, `E_IS_SUB_DIRECTOR`, `E_IS_DIRECTOR_ADJ`, `E_IS_DIRECTOR`, `E_IS_GENERAL_DIRECTOR`). Une réserve peut viser l'intitulé d'un service ou le nom d'une ressource d'accès (toutes ses actions).
+
+Les demandes non autorisées disparaissent du catalogue, des résultats de recherche, des raccourcis et de la liste des accès ; à l'envoi, le contrôle est refait (pour une demande faite pour un·e collègue, c'est son entité qui compte : elle est retrouvée par son adresse). Les périmètres sont mis en cache 10 minutes.
+
+Vérifier la situation d'un agent :
+```powershell
+docker compose exec app php bin/console calipso:easyvista:check CARDONNI
+```
+La ligne « Périmètres » donne son entité, sa localisation et ses fonctions.
+
 ## 3. Déploiement
 
 ### Identification des agents (SSO)

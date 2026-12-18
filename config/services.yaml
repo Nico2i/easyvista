@@ -27,6 +27,7 @@ services:
             - '../src/Orientation/OrientationResult.php'
             - '../src/Security/PortalUser.php'
             - '../src/Questionnaire/Model/'
+            - '../src/Perimeter/AgentScope.php'
 
     App\Catalog\Catalog:
         arguments:

@@ -37,6 +37,24 @@ final class OrientationResult
     ) {
     }
 
+    /**
+     * Même résultat sans les services et accès que l'agent ne peut pas demander (périmètres, fonctions).
+     *
+     * @param callable(ServiceItem): bool    $service
+     * @param callable(AccessResource): bool $access
+     */
+    public function withAllowed(callable $service, callable $access): self
+    {
+        $services = array_values(array_filter($this->services, $service));
+        $resources = array_values(array_filter($this->access, $access));
+        $firstKept = [] !== $this->services && [] !== $services && $services[0] === $this->services[0];
+
+        return new self(
+            $this->query, $this->soundsLikeProblem, $this->soundsLikeNeed, $this->incidents, $services, $resources,
+            $this->families, $this->accessTypes, $this->exactService && $firstKept, $this->accessFirst && [] !== $resources, $this->mode,
+        );
+    }
+
     public function hasProblems(): bool
     {
         return [] !== $this->incidents;

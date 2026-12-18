@@ -187,6 +187,22 @@ final class SettingsSchema
                         ],
                     ],
                     [
+                        'title' => 'Périmètres et fonctions',
+                        'help' => 'Lus dans la base EasyVista. Une demande n\'est proposée que si l\'entité ou le site du bénéficiaire fait partie de son périmètre (sous-entités comprises) ; les demandes réservées ne sont proposées qu\'aux fonctions indiquées. Vérifié à l\'affichage et à l\'envoi.',
+                        'fields' => [
+                            ['id' => 'ev_perimetres', 'param' => 'calipso.easyvista', 'key' => 'perimetres', 'type' => 'bool', 'label' => 'Appliquer les périmètres d\'entité et de localisation des demandes'],
+                            ['id' => 'ev_fonctions', 'param' => 'calipso.easyvista', 'key' => 'fonctions', 'type' => 'keyed', 'scalar' => true, 'label' => 'Fonction → colonne de la fiche agent (AM_EMPLOYEE)',
+                                'help' => 'Colonne qui vaut 1 quand l\'agent occupe la fonction. Vide : fonction non utilisée.',
+                                'fixedKeys' => array_keys(\App\Perimeter\Eligibility::FUNCTIONS),
+                                'columns' => [['key' => '_key', 'label' => 'Fonction', 'type' => 'text', 'width' => 'narrow', 'readonly' => true], ['key' => '_value', 'label' => 'Colonne', 'type' => 'text', 'optional' => true]]],
+                            ['id' => 'ev_services_reserves', 'param' => 'calipso.easyvista', 'key' => 'services_reserves', 'type' => 'table', 'label' => 'Demandes réservées',
+                                'columns' => [
+                                    ['key' => 'services', 'label' => 'Demandes', 'type' => 'lines', 'required' => true, 'help' => 'Intitulés exacts des services, ou noms de ressources d\'accès (toutes leurs actions), un par ligne.'],
+                                    ['key' => 'fonctions', 'label' => 'Réservées aux fonctions', 'type' => 'csv', 'required' => true, 'choices' => array_keys(\App\Perimeter\Eligibility::FUNCTIONS), 'help' => 'Séparées par des virgules : '.implode(', ', array_keys(\App\Perimeter\Eligibility::FUNCTIONS)).'.'],
+                                ]],
+                        ],
+                    ],
+                    [
                         'title' => 'Panneau de détail',
                         'fields' => [
                             ['id' => 'ev_recherche_actions', 'param' => 'calipso.easyvista', 'key' => 'recherche_actions', 'type' => 'text', 'label' => 'Filtre des actions d\'une demande', 'help' => 'Variables : {request_id}, {rfc}.', 'required' => true],

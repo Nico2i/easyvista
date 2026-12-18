@@ -27,6 +27,7 @@ final class HomeController extends AbstractController
     public function __construct(
         private readonly Catalog $catalog,
         private readonly Orienter $orienter,
+        private readonly \App\Perimeter\Eligibility $eligibility,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.exemples")')] private readonly array $examples,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.situations")')] private readonly array $situations,
         #[Autowire(expression: 'service("calipso.settings").get("calipso.raccourcis")')] private readonly array $shortcuts,
@@ -43,7 +44,7 @@ final class HomeController extends AbstractController
             'q' => $q,
             'examples' => $this->examples,
             'situations' => $this->situations,
-            'shortcuts' => array_values(array_filter($this->shortcuts, fn (string $t) => null !== $this->catalog->service($t))),
+            'shortcuts' => array_values(array_filter($this->shortcuts, fn (string $t) => null !== $this->catalog->service($t) && $this->allows($t))),
             'accessCount' => \count($this->catalog->accessResources()),
         ] + $this->resultsContext($q, $request->query->get('mode')));
     }
@@ -122,8 +123,23 @@ final class HomeController extends AbstractController
             return ['result' => null, 'mode' => null];
         }
         $result = $this->orienter->orient($q);
+        // Services et accès hors du périmètre de l'agent ou réservés à d'autres fonctions : non proposés
+        $user = $this->getUser();
+        if ($user instanceof \App\Security\PortalUser) {
+            $result = $result->withAllowed(
+                fn (\App\Catalog\Model\ServiceItem $s) => $this->eligibility->allows($user, $s->title),
+                fn (\App\Catalog\Model\AccessResource $r) => [] !== $r->allowedActions() && $this->eligibility->allowsAccess($user, $r, $r->allows(\App\Catalog\Model\AccessResource::GRANT) ? \App\Catalog\Model\AccessResource::GRANT : $r->allowedActions()[0]),
+            );
+        }
         $mode = \in_array($mode, [OrientationResult::PROBLEM, OrientationResult::NEED], true) ? $mode : $result->mode;
 
         return ['result' => $result, 'mode' => $mode];
+    }
+
+    private function allows(string $title): bool
+    {
+        $user = $this->getUser();
+
+        return !$user instanceof \App\Security\PortalUser || $this->eligibility->allows($user, $title);
     }
 }
