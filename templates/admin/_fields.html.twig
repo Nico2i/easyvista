@@ -12,6 +12,8 @@
         </select>
     {% elseif t == 'int' %}
         <input class="input ed-int" type="number" name="{{ name }}" id="{{ id }}" value="{{ value }}" {% if col.min is defined %}min="{{ col.min }}"{% endif %} {% if col.max is defined %}max="{{ col.max }}"{% endif %} {{ col.readonly|default(false) ? 'readonly' }}>
+    {% elseif t == 'json' %}
+        <textarea class="input ed-area ed-mono" name="{{ name }}" id="{{ id }}" rows="2" spellcheck="false">{{ value }}</textarea>
     {% elseif t == 'regex' %}
         <input class="input ed-mono" type="text" name="{{ name }}" id="{{ id }}" value="{{ value }}" spellcheck="false" autocomplete="off">
     {% else %}

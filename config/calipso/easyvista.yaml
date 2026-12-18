@@ -73,6 +73,14 @@ parameters:
         #   - { services: ["Demander une étude d'opportunité MAREVA"], fonctions: [chef_service, directeur] }
         services_reserves: []
 
+        # « À traiter » : approbations et actions lues dans la base EasyVista (EASYVISTA_DATABASE_URL), terminées par
+        # PUT /actions/{id}. Corps envoyé (JSON) ; variables : {commentaire} (« Approuvé par NOM via Calipso : texte »),
+        # {texte}, {agent}, {employee_id}, {email}. Le swagger ne documente que end_action.Description. À VÉRIFIER
+        corps_approbation: '{"end_action": {"Description": "{commentaire}"}}'
+        # Refus d'une approbation : format non documenté par le swagger. Vide = bouton « Refuser » masqué. À VÉRIFIER
+        corps_refus: ''
+        corps_fin_action: '{"end_action": {"Description": "{commentaire}"}}'
+
         # Historique du panneau de détail (GET /actions)
         # Filtre des actions d'une demande. Variables : {request_id}, {rfc}. À VÉRIFIER
         recherche_actions: 'request_id:{request_id}'

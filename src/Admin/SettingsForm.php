@@ -223,6 +223,18 @@ class SettingsForm
             case 'words':
                 return [trim(preg_replace('/\s+/', ' ', (string) $raw) ?? ''), []];
 
+            case 'json':
+                $value = trim((string) $raw);
+                if ('' === $value) {
+                    return ['', ($field['required'] ?? false) ? [$label.' : valeur obligatoire.'] : []];
+                }
+                $decoded = json_decode($value, true);
+                if (!\is_array($decoded) || [] === $decoded) {
+                    return [$value, [$label.' : JSON invalide (attendu : un objet, par exemple {"end_action": {"Description": "{commentaire}"}}).']];
+                }
+
+                return [$value, []];
+
             case 'regex':
                 $value = trim((string) $raw);
                 if ('' === $value) {

@@ -33,6 +33,7 @@ final class TicketController extends AbstractController
     public function __construct(
         private readonly EasyVistaClientInterface $easyVista,
         private readonly TicketView $view,
+        private readonly \App\Todo\ActionRepository $actions,
         private readonly array $easyvistaOptions,
     ) {
     }
@@ -152,7 +153,9 @@ final class TicketController extends AbstractController
     private function detailFor(string $number): TicketDetail
     {
         $detail = $this->easyVista->getTicketDetail($number);
-        if (null === $detail || (!$this->easyVista->isMock() && !$detail->concerns($this->portalUser()->employee))) {
+        // L'agent voit ses demandes, et celles sur lesquelles une action l'attend (approbation, intervention)
+        $employee = $this->portalUser()->employee;
+        if (null === $detail || (!$this->easyVista->isMock() && !$detail->concerns($employee) && !$this->actions->hasPendingOn($employee, $detail->ticket->number))) {
             throw new EasyVistaException('Demande introuvable.', 404);
         }
 

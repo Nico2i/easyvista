@@ -22,6 +22,7 @@ class Counters
         private readonly EasyVistaClientInterface $easyVista,
         private readonly Security $security,
         private readonly CacheInterface $cache,
+        private readonly ?\App\Todo\ActionRepository $actions = null,
     ) {
     }
 
@@ -42,15 +43,21 @@ class Counters
             return $this->memo = $this->cache->get($key, function (ItemInterface $item) use ($user): array {
                 $item->expiresAfter(120);
                 $open = array_filter($this->easyVista->listTickets($user->employee), static fn ($t) => $t->isOpen());
+                // Approbations et actions : lues dans la base EasyVista (null : inconnues)
+                $todo = null;
+                if ($this->actions?->isAvailable()) {
+                    try {
+                        $todo = array_count_values(array_map(static fn ($a) => $a->kind, $this->actions->pendingFor($user->employee)));
+                    } catch (\RuntimeException) {
+                    }
+                }
 
                 return [
                     'open' => \count($open),
                     'problems' => \count(array_filter($open, static fn ($t) => $t->isIncident())),
-                    // Approbations et actions : non exposées simplement par l'API REST ;
-                    // affichées seulement en démonstration (voir README, « Pistes »).
-                    'approvals' => $this->easyVista->isMock() ? 1 : null,
-                    'actions' => $this->easyVista->isMock() ? 11 : null,
-                    'groupActions' => $this->easyVista->isMock() ? 20 : null,
+                    'approvals' => null !== $todo ? ($todo[\App\Todo\PendingAction::APPROVAL] ?? 0) : null,
+                    'actions' => null !== $todo ? ($todo[\App\Todo\PendingAction::MINE] ?? 0) : null,
+                    'groupActions' => null !== $todo ? ($todo[\App\Todo\PendingAction::GROUP] ?? 0) : null,
                 ];
             });
         } catch (EasyVistaException) {

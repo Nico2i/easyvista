@@ -203,7 +203,25 @@ docker compose exec app php bin/console calipso:easyvista:check CARDONNI
 ```
 La ligne « Périmètres » donne son entité, sa localisation et ses fonctions, suivie de ses demandes les plus faites.
 
-### 2.7 Services fréquents de l'accueil
+### 2.7 À traiter : approbations et actions
+
+Les agents qui n'ont pas accès à EasyVista (par exemple les chef·fes de service pour une validation hiérarchique) traitent leurs actions dans **À traiter** :
+
+- **Approbations à donner** : actions en attente dont le type ou le libellé correspond à la catégorie « validation » (réglage `types_actions`, par défaut `valid|approb`), affectées à l'agent ;
+- **Mes actions** : actions en attente affectées à l'agent (`AM_ACTION.DONE_BY_ID`) ;
+- **Actions de mes groupes** : actions en attente d'un de ses groupes (`AM_EMPLGROUP`) sans intervenant désigné.
+
+La liste est lue dans la base EasyVista (`AM_ACTION` non terminées, demande en cours). L'agent peut ouvrir la demande concernée (même s'il n'en est ni demandeur ni bénéficiaire), **approuver** ou **terminer** l'action avec un commentaire. Calipso vérifie à nouveau en base que l'action l'attend toujours, puis la termine par `PUT /actions/{id}` avec le compte de l'API ; le commentaire envoyé commence par « Approuvé par NOM via Calipso ».
+
+Corps envoyés (back-office → EasyVista → « À traiter ») : par défaut `{"end_action": {"Description": "{commentaire}"}}`, seul format documenté par le swagger. **Le refus d'une approbation n'est pas documenté par l'API** : le bouton « Refuser » reste masqué tant que « Corps envoyé pour refuser » est vide. À vérifier sur l'instance (avec l'éditeur, en testant sur une demande de test) avant de le renseigner.
+
+Contrôle :
+```powershell
+docker compose exec app php bin/console calipso:easyvista:check CARDONNI
+```
+La ligne « À traiter » compte les actions de l'agent et liste les premières avec leur type.
+
+### 2.8 Services fréquents de l'accueil
 
 L'encadré **Services fréquents** montre les **10 demandes que l'agent connecté a le plus faites** : demandes dont il est le demandeur (`SD_REQUEST.REQUESTOR_ID`) sur les 24 derniers mois, comptées par intitulé du service choisi à la création (`INITIAL_SD_CATALOG_ID` : une requalification ne change rien), erreurs de saisie écartées. Seules restent celles que Calipso propose (catalogue `Demande de service/DSI`, périmètres, demandes réservées) ; une demande d'accès mène directement au formulaire de la ressource. S'il en manque, la liste du back-office (Portail → « Services fréquents ») complète ; sans base EasyVista, cette liste est seule affichée. Mis en cache 10 minutes.
 
@@ -345,6 +363,6 @@ Le moteur d'orientation est un portage fidèle de celui de la maquette : `tests/
 
 ## 6. Pistes
 
-- « À traiter » (approbations, actions) : l'API REST ne les expose pas directement. En mode API, la page renvoie vers EasyVista (`CALIPSO_LEGACY_URL`) ; les compteurs ne s'affichent qu'en démonstration.
+- « À traiter » : vérifier sur l'instance le format du refus d'une approbation par l'API (réglage « Corps envoyé pour refuser »).
 - Questionnaires : types `sql` (listes alimentées par une requête EasyVista) et `grid` affichés en saisie libre ; à traiter quand un service en a besoin (envoyer un exemple de leur `VALUE_LIST`).
 - Annulation d'une demande par l'agent (`PUT /requests/{rfc}/close`) : à cadrer avec les règles de gestion.

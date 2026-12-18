@@ -33,6 +33,7 @@ final class CheckEasyVistaCommand extends Command
         private readonly \App\EasyVista\CatalogDatabaseLookup $catalogLookup,
         private readonly \App\Perimeter\Eligibility $eligibility,
         private readonly \App\EasyVista\RequestHistory $history,
+        private readonly \App\Todo\ActionRepository $actions,
     ) {
         parent::__construct();
     }
@@ -94,6 +95,16 @@ final class CheckEasyVistaCommand extends Command
                             : sprintf('Périmètres : entité <info>%s</info> (LFT %s), localisation LFT %s, fonctions : %s',
                                 $scope->departmentLabel ?: '?', $scope->departmentLft ?? '—', $scope->locationLft ?? '—',
                                 $scope->functions ? $this->eligibility->functionsLabel($scope->functions) : 'aucune'));
+                        try {
+                            $pending = $this->actions->pendingFor($e);
+                            $kinds = array_count_values(array_map(static fn ($a) => $a->kind, $pending));
+                            $io->writeln(sprintf('À traiter : %d approbation(s), %d action(s) personnelle(s), %d action(s) de groupe', $kinds['approval'] ?? 0, $kinds['mine'] ?? 0, $kinds['group'] ?? 0));
+                            foreach (\array_slice($pending, 0, 10) as $a) {
+                                $io->writeln(sprintf('  #%s %s · %s · « %s » (type : %s)', $a->id, $a->rfc, $a->kind, $a->label, $a->type ?: '?'));
+                            }
+                        } catch (\RuntimeException $ex) {
+                            $io->writeln('<error>À traiter : '.$ex->getMessage().' (voir var/log)</error>');
+                        }
                         $frequent = $this->history->mostRequested($e->id);
                         $io->writeln(sprintf('Demandes les plus faites (%d derniers mois, %d intitulés) :', \App\EasyVista\RequestHistory::MONTHS, \count($frequent)));
                         foreach (\array_slice($frequent, 0, 15) as $i => $title) {

@@ -310,6 +310,12 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         }
     }
 
+    public function finishAction(string $actionId, array $body): void
+    {
+        $this->request('PUT', sprintf('actions/%s', rawurlencode($actionId)), ['json' => $body]);
+        $this->logger->info('EasyVista : action {id} terminée', ['id' => $actionId, 'body' => $body]);
+    }
+
     public function startWorkflow(string $number): void
     {
         $this->request('PUT', sprintf('requests/%s/workflowstart', rawurlencode($number)));

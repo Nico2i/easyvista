@@ -96,12 +96,6 @@ final class HomeController extends AbstractController
         ]);
     }
 
-    #[Route('/a-traiter', name: 'app_todo', methods: ['GET'])]
-    public function todo(): Response
-    {
-        return $this->render('home/todo.html.twig');
-    }
-
     /** Autocomplétion du champ « collègue ». */
     #[Route('/collegues', name: 'app_colleagues', methods: ['GET'])]
     public function colleagues(Request $request, EasyVistaClientInterface $easyVista): JsonResponse

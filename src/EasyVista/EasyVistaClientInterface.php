@@ -64,6 +64,14 @@ interface EasyVistaClientInterface
      */
     public function answerQuestion(string $requestId, int $questionId, array $fields): void;
 
+    /**
+     * Termine une action (PUT /actions/{id}) : approbation, refus ou fin d'intervention, selon le corps envoyé
+     * (réglages corps_approbation, corps_refus, corps_fin_action).
+     *
+     * @param array<string, mixed> $body
+     */
+    public function finishAction(string $actionId, array $body): void;
+
     /** Démarre le workflow d'une demande créée sans démarrage (PUT /requests/{rfc}/workflowstart). */
     public function startWorkflow(string $number): void;
 

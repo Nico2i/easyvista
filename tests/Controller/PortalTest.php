@@ -28,6 +28,34 @@ final class PortalTest extends WebTestCase
         self::assertSelectorExists('.sit[href="/catalogue/mat"]');
     }
 
+    public function testApprovalsCanBeGivenFromCalipso(): void
+    {
+        $crawler = $this->client->request('GET', '/a-traiter');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.todo-tabs a[aria-current="true"]', 'Approbations à donner 2');
+        self::assertSelectorTextContains('#action-9001 .todo-meta', 'S261103_000101');
+        self::assertSelectorNotExists('button[value="refuser"]');
+
+        $this->client->submit($crawler->filter('#action-9001 button[value="approuver"]')->form(['commentaire' => 'Validé pour le service']));
+        self::assertResponseRedirects('/a-traiter?onglet=approbations');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.alert.success', 'Demande S261103_000101 approuvée.');
+        self::assertSelectorNotExists('#action-9001');
+        self::assertSelectorTextContains('.todo-tabs a[aria-current="true"]', 'Approbations à donner 1');
+
+        // Action de groupe terminée
+        $crawler = $this->client->request('GET', '/a-traiter', ['onglet' => 'groupes']);
+        $this->client->submit($crawler->filter('#action-9004 button[value="terminer"]')->form());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.alert.success', 'terminée');
+
+        // Déjà traitée : refusée proprement
+        $this->client->request('POST', '/a-traiter/9001', ['decision' => 'approuver', '_token' => 'x']);
+        $this->client->followRedirect();
+        self::assertSelectorExists('.alert.error');
+    }
+
     public function testHomeWithQueryRendersResultsWithoutJavascript(): void
     {
         $this->client->request('GET', '/', ['q' => 'Mon imprimante n\'imprime plus']);

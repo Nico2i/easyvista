@@ -305,6 +305,27 @@ class MockEasyVistaClient implements EasyVistaClientInterface
         file_put_contents($this->storageDir.'/messages.json', json_encode($messages, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE), \LOCK_EX);
     }
 
+    public function finishAction(string $actionId, array $body): void
+    {
+        $done = $this->finishedActions();
+        $done[$actionId] = ['date' => date('Y-m-d H:i:s'), 'body' => $body];
+        $this->ensureDir();
+        file_put_contents($this->storageDir.'/actions.json', json_encode($done, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE), \LOCK_EX);
+    }
+
+    /**
+     * Actions terminées en démonstration, avec le corps qui aurait été envoyé.
+     *
+     * @return array<string, array{date: string, body: array<string, mixed>}>
+     */
+    public function finishedActions(): array
+    {
+        $file = $this->storageDir.'/actions.json';
+        $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
+
+        return \is_array($data) ? $data : [];
+    }
+
     /** @return array<string, list<array{date: string, author_id: string, author_name: string, text: string}>> */
     private function messages(): array
     {

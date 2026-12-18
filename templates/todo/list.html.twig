@@ -1,0 +1,70 @@
+{% extends 'base.html.twig' %}
+{% set nav = 'a-traiter' %}
+{% block title %}À traiter · {{ parent() }}{% endblock %}
+{% set tabLabels = {approbations: 'Approbations à donner', 'mes-actions': 'Mes actions', groupes: 'Actions de mes groupes'} %}
+
+{% block body %}
+<div class="sec-title"><h2>À traiter</h2><small>Validations et interventions qui vous attendent</small></div>
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+{% if not available %}
+    <div class="alert info">Les actions à traiter sont lues dans la base EasyVista, qui n'est pas configurée sur ce serveur (EASYVISTA_DATABASE_URL).</div>
+{% else %}
+<div class="seg todo-tabs" role="group" aria-label="Type d'action">
+    {% for k, n in tabs %}
+        <a href="{{ path('app_todo', {onglet: k}) }}" aria-current="{{ tab == k ? 'true' : 'false' }}">{{ tabLabels[k] }} <span class="count">{{ n }}</span></a>
+    {% endfor %}
+</div>
+
+{% if not items %}
+    <p class="todo-empty">{{ tab == 'approbations' ? 'Aucune approbation en attente.' : (tab == 'mes-actions' ? 'Aucune action ne vous est affectée.' : 'Aucune action en attente dans vos groupes.') }}</p>
+{% endif %}
+
+<div class="todo-list">
+{% for a in items %}
+    <article class="card todo-item{{ a.isOverdue ? ' late' }}" id="action-{{ a.id }}">
+        <header class="todo-head">
+            <div>
+                <span class="kind d">{{ a.isApproval ? 'Approbation' : a.type|default('Action') }}</span>
+                <h3>{{ a.title ?: a.label }}</h3>
+                <p class="todo-meta">
+                    <a href="{{ path('app_ticket_show', {number: a.rfc}) }}">{{ a.rfc }}</a>
+                    {% if a.recipient %} · pour {{ a.recipient }}{% endif %}
+                    {% if a.group and not a.isApproval %} · {{ a.group }}{% endif %}
+                    {% if a.createdAt %} · depuis le {{ a.createdAt|date('d/m/Y') }}{% endif %}
+                </p>
+            </div>
+            {% if a.dueAt %}<span class="pill {{ a.isOverdue ? 'late' : 'wait' }}">{{ a.isOverdue ? 'En retard' : 'Avant le' }} {{ a.dueAt|date('d/m') }}</span>{% endif %}
+        </header>
+        {% if a.title and a.label and a.label != a.title %}<p class="todo-label"><strong>{{ a.label }}</strong></p>{% endif %}
+        {% if a.toDo %}<p class="todo-text">{{ a.toDo }}</p>{% endif %}
+        {% if a.requestText %}
+            <details class="todo-request"><summary>Ce qui est demandé</summary><p class="todo-text">{{ a.requestText }}</p></details>
+        {% endif %}
+
+        <details class="todo-form-wrap" {{ open == a.id ? 'open' }}>
+            <summary class="btn {{ a.isApproval ? 'primary' }}">{{ a.isApproval ? 'Approuver ou refuser' : 'Traiter' }}</summary>
+            <form method="post" action="{{ path('app_todo_process', {id: a.id}) }}" class="todo-form">
+                <input type="hidden" name="_token" value="{{ csrf_token('todo_' ~ a.id) }}">
+                <input type="hidden" name="onglet" value="{{ tab }}">
+                <label for="c-{{ a.id }}">{{ a.isApproval ? 'Commentaire (obligatoire pour un refus, transmis au demandeur)' : 'Ce qui a été fait (facultatif)' }}</label>
+                <textarea class="input" name="commentaire" id="c-{{ a.id }}" rows="3" maxlength="4000"></textarea>
+                <div class="todo-actions">
+                    {% if a.isApproval %}
+                        <button class="btn primary" name="decision" value="approuver">Approuver</button>
+                        {% if canRefuse %}
+                            <button class="btn danger" name="decision" value="refuser">Refuser</button>
+                        {% else %}
+                            <small class="todo-note">Le refus se fait pour l'instant dans EasyVista{% if portail.ancien_portail %} (<a href="{{ portail.ancien_portail }}">ouvrir</a>){% endif %}.</small>
+                        {% endif %}
+                    {% else %}
+                        <button class="btn primary" name="decision" value="terminer">Terminer l'action</button>
+                    {% endif %}
+                </div>
+            </form>
+        </details>
+    </article>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

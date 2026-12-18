@@ -188,6 +188,15 @@ final class SettingsSchema
                         ],
                     ],
                     [
+                        'title' => 'À traiter (approbations et actions)',
+                        'help' => 'Les actions en attente sont lues dans la base EasyVista ; Calipso les termine par PUT /actions/{id} avec le corps ci-dessous (JSON). Variables : {commentaire} (« Approuvé par NOM via Calipso : texte »), {texte}, {agent}, {employee_id}, {email}.',
+                        'fields' => [
+                            ['id' => 'ev_corps_approbation', 'param' => 'calipso.easyvista', 'key' => 'corps_approbation', 'type' => 'json', 'label' => 'Corps envoyé pour approuver', 'required' => true],
+                            ['id' => 'ev_corps_refus', 'param' => 'calipso.easyvista', 'key' => 'corps_refus', 'type' => 'json', 'label' => 'Corps envoyé pour refuser', 'optional' => true, 'help' => 'Vide : le bouton « Refuser » est masqué (refus dans EasyVista).'],
+                            ['id' => 'ev_corps_fin_action', 'param' => 'calipso.easyvista', 'key' => 'corps_fin_action', 'type' => 'json', 'label' => 'Corps envoyé pour terminer une action', 'required' => true],
+                        ],
+                    ],
+                    [
                         'title' => 'Périmètres et fonctions',
                         'help' => 'Lus dans la base EasyVista. Une demande n\'est proposée que si l\'entité ou le site du bénéficiaire fait partie de son périmètre (sous-entités comprises) ; les demandes réservées ne sont proposées qu\'aux fonctions indiquées. Vérifié à l\'affichage et à l\'envoi.',
                         'fields' => [

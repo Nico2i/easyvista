@@ -494,3 +494,26 @@ form:not(.wz-on) .wz-final{border:0;padding:0}
 .wz-recap dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .wz-caption{margin:-8px 0 0;color:var(--muted);font-size:14px;font-weight:700}
 @media (max-width:640px){.wz-label{display:none}.wz-recap dl{grid-template-columns:minmax(0,1fr)}.wz-recap dt{margin-top:6px}}
+
+/* À traiter */
+.todo-tabs{margin-bottom:16px;flex-wrap:wrap}
+.todo-list{display:grid;gap:12px}
+.todo-empty{color:var(--muted);margin:8px 0}
+.todo-item.late{border-left:4px solid var(--prob)}
+.todo-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.todo-head h3{margin:2px 0 4px;display:block}
+.todo-meta{margin:0;color:var(--muted);font-size:14px}
+.todo-label{margin:10px 0 0}
+.todo-text{white-space:pre-line;margin:8px 0 0;overflow-wrap:anywhere}
+.todo-request summary{cursor:pointer;color:var(--accent);font-weight:700;margin-top:10px}
+.todo-form-wrap{margin-top:14px}
+.todo-form-wrap>summary{display:inline-block;list-style:none}
+.todo-form-wrap>summary::-webkit-details-marker{display:none}
+.todo-form-wrap[open]>summary{display:none}
+.todo-form{display:grid;gap:8px}
+.todo-form label{font-weight:700;font-size:14px}
+.todo-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.todo-note{color:var(--muted)}
+.btn.danger{border-color:var(--prob);color:var(--prob)}
+.btn.danger:hover{background:var(--prob);color:#fff}
+.pill.late{background:var(--prob-soft);color:var(--prob)}
