@@ -211,9 +211,17 @@ Les agents qui n'ont pas accès à EasyVista (par exemple les chef·fes de servi
 - **Mes actions** : actions en attente affectées à l'agent (`AM_ACTION.DONE_BY_ID`) ;
 - **Actions de mes groupes** : actions en attente d'un de ses groupes (`AM_EMPLGROUP`) sans intervenant désigné.
 
-La liste est lue dans la base EasyVista (`AM_ACTION` non terminées, demande en cours). L'agent peut ouvrir la demande concernée (même s'il n'en est ni demandeur ni bénéficiaire), **approuver** ou **terminer** l'action avec un commentaire. Calipso vérifie à nouveau en base que l'action l'attend toujours, puis la termine par `PUT /actions/{id}` avec le compte de l'API ; le commentaire envoyé commence par « Approuvé par NOM via Calipso ».
+La liste est lue dans la base EasyVista (`AM_ACTION` non terminées, demande en cours). L'agent peut ouvrir la demande concernée (même s'il n'en est ni demandeur ni bénéficiaire), **approuver**, **refuser** (motif obligatoire) ou **terminer** l'action avec un commentaire. Calipso vérifie à nouveau en base que l'action l'attend toujours, puis la termine par `PUT /actions/{rfc_number}` (documentation EasyVista « [Terminer des actions en cours d'un ticket](https://docs.easyvista.com/docs/fr/rest-api-finish-an-action-attached-to-an-incident-request) ») ; le commentaire envoyé commence par « Approuvé par NOM via Calipso ».
 
-Corps envoyés (back-office → EasyVista → « À traiter ») : par défaut `{"end_action": {"Description": "{commentaire}"}}`, seul format documenté par le swagger. **Le refus d'une approbation n'est pas documenté par l'API** : le bouton « Refuser » reste masqué tant que « Corps envoyé pour refuser » est vide. À vérifier sur l'instance (avec l'éditeur, en testant sur une demande de test) avant de le renseigner.
+Corps envoyés (back-office → EasyVista → « À traiter ») :
+
+| Décision | Corps par défaut |
+|---|---|
+| Approuver | `{"end_action": {"choice": "1", "doneby_mail": "{email}", "comment": "{commentaire}"}}` |
+| Refuser | `{"end_action": {"choice": "0", "doneby_mail": "{email}", "comment": "{commentaire}"}}` |
+| Terminer | `{"end_action": {"doneby_mail": "{email}", "comment": "{commentaire}"}}` |
+
+`end_action.action_id` est **toujours** ajouté par Calipso (sans lui, EasyVista terminerait toutes les actions en cours du ticket). `doneby_mail` enregistre l'agent comme intervenant ; EasyVista répond 404 s'il ne fait pas partie du groupe de l'action. À vérifier : le champ qui reçoit le commentaire (`comment`). Vider « Corps envoyé pour refuser » masque le bouton « Refuser ».
 
 Contrôle :
 ```powershell
@@ -363,6 +371,6 @@ Le moteur d'orientation est un portage fidèle de celui de la maquette : `tests/
 
 ## 6. Pistes
 
-- « À traiter » : vérifier sur l'instance le format du refus d'une approbation par l'API (réglage « Corps envoyé pour refuser »).
+- « À traiter » : vérifier sur l'instance le champ du commentaire et le comportement de `doneby_mail` pour une approbation sans groupe.
 - Questionnaires : types `sql` (listes alimentées par une requête EasyVista) et `grid` affichés en saisie libre ; à traiter quand un service en a besoin (envoyer un exemple de leur `VALUE_LIST`).
 - Annulation d'une demande par l'agent (`PUT /requests/{rfc}/close`) : à cadrer avec les règles de gestion.

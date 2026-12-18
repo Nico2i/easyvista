@@ -10,12 +10,13 @@ use Psr\Log\LoggerInterface;
 /**
  * Traitement d'une action depuis Calipso : approuver, refuser (approbations) ou terminer (actions).
  *
- * L'action est terminée par le compte de l'API (PUT /actions/{id}) : Calipso vérifie d'abord, dans la base EasyVista,
- * qu'elle est toujours en attente et affectée à l'agent (ou à l'un de ses groupes), et écrit son nom dans le
- * commentaire. Le corps envoyé vient des réglages (modèles JSON) :
- *  - corps_approbation, corps_refus (vide = refus impossible depuis Calipso), corps_fin_action ;
+ * L'action est terminée par l'API (PUT /actions/{rfc_number}, documentation EasyVista « Terminer des actions en cours
+ * d'un ticket ») : Calipso vérifie d'abord, dans la base EasyVista, qu'elle est toujours en attente et affectée à
+ * l'agent (ou à l'un de ses groupes). Le corps envoyé vient des réglages (modèles JSON) :
+ *  - corps_approbation (choice 1), corps_refus (choice 0 ; vide = refus impossible depuis Calipso), corps_fin_action ;
  *  - variables : {commentaire} (« Approuvé par NOM via Calipso : texte »), {texte} (texte seul), {agent},
- *    {employee_id}, {email}.
+ *    {employee_id}, {email}, {action_id}, {rfc} ;
+ *  - end_action.action_id est toujours renseigné par Calipso : sans lui, EasyVista terminerait toutes les actions du ticket.
  */
 class ActionProcessor
 {
@@ -79,9 +80,13 @@ class ActionProcessor
             '{agent}' => $employee->name,
             '{employee_id}' => $employee->id,
             '{email}' => $employee->email,
+            '{action_id}' => $action->id,
+            '{rfc}' => $action->rfc,
         ]);
+        $body['end_action'] = (\is_array($body['end_action'] ?? null) ? $body['end_action'] : []);
+        $body['end_action']['action_id'] = $action->id;
 
-        $this->easyVista->finishAction($action->id, $body);
+        $this->easyVista->finishAction($action->rfc, $body);
         $this->logger->notice('Action {id} ({kind}, {rfc}) : {decision} par {agent}', ['id' => $action->id, 'kind' => $action->kind, 'rfc' => $action->rfc, 'decision' => $decision, 'agent' => $employee->login]);
 
         return match ($decision) {

@@ -310,10 +310,14 @@ class HttpEasyVistaClient implements EasyVistaClientInterface
         }
     }
 
-    public function finishAction(string $actionId, array $body): void
+    public function finishAction(string $rfc, array $body): void
     {
-        $this->request('PUT', sprintf('actions/%s', rawurlencode($actionId)), ['json' => $body]);
-        $this->logger->info('EasyVista : action {id} terminée', ['id' => $actionId, 'body' => $body]);
+        // Sans action_id, EasyVista terminerait TOUTES les actions en cours du ticket
+        if ('' === (string) ($body['end_action']['action_id'] ?? '')) {
+            throw new EasyVistaException('Action non désignée (end_action.action_id manquant) : envoi annulé.');
+        }
+        $this->request('PUT', sprintf('actions/%s', rawurlencode($rfc)), ['json' => $body]);
+        $this->logger->info('EasyVista : action {id} du ticket {rfc} terminée', ['id' => $body['end_action']['action_id'], 'rfc' => $rfc, 'body' => $body]);
     }
 
     public function startWorkflow(string $number): void

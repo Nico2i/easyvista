@@ -305,10 +305,10 @@ class MockEasyVistaClient implements EasyVistaClientInterface
         file_put_contents($this->storageDir.'/messages.json', json_encode($messages, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE), \LOCK_EX);
     }
 
-    public function finishAction(string $actionId, array $body): void
+    public function finishAction(string $rfc, array $body): void
     {
         $done = $this->finishedActions();
-        $done[$actionId] = ['date' => date('Y-m-d H:i:s'), 'body' => $body];
+        $done[(string) ($body['end_action']['action_id'] ?? $rfc)] = ['date' => date('Y-m-d H:i:s'), 'rfc' => $rfc, 'body' => $body];
         $this->ensureDir();
         file_put_contents($this->storageDir.'/actions.json', json_encode($done, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE), \LOCK_EX);
     }
@@ -316,7 +316,7 @@ class MockEasyVistaClient implements EasyVistaClientInterface
     /**
      * Actions terminées en démonstration, avec le corps qui aurait été envoyé.
      *
-     * @return array<string, array{date: string, body: array<string, mixed>}>
+     * @return array<string, array{date: string, rfc: string, body: array<string, mixed>}>
      */
     public function finishedActions(): array
     {

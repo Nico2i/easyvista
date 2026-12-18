@@ -18,9 +18,10 @@ final class ActionsTest extends TestCase
     private const OPTIONS = [
         'langue' => 'fr',
         'types_actions' => ['validation' => 'valid|approb'],
-        'corps_approbation' => '{"end_action": {"Description": "{commentaire}"}}',
+        'corps_approbation' => '{"end_action": {"choice": "1", "doneby_mail": "{email}", "comment": "{commentaire}"}}',
         'corps_refus' => '',
-        'corps_fin_action' => '{"end_action": {"Description": "{commentaire}", "Done_By_Id": "{employee_id}"}}',
+        // action_id du modèle ignoré : Calipso impose celui de l'action vérifiée
+        'corps_fin_action' => '{"end_action": {"action_id": "", "doneby_mail": "{email}", "comment": "{commentaire}", "available_field_1": "{rfc}/{employee_id}"}}',
     ];
 
     private EasyVistaDatabase $db;
@@ -99,7 +100,7 @@ final class ActionsTest extends TestCase
     public function testApprovalSendsTheTemplateWithTheAgentName(): void
     {
         $api = $this->createMock(EasyVistaClientInterface::class);
-        $api->expects(self::once())->method('finishAction')->with('1', ['end_action' => ['Description' => 'Approuvé par DUPONT Jean via Calipso : OK pour moi, "urgent"']]);
+        $api->expects(self::once())->method('finishAction')->with('S261201_000001', ['end_action' => ['choice' => '1', 'doneby_mail' => 'jean.dupont@cd22.fr', 'comment' => 'Approuvé par DUPONT Jean via Calipso : OK pour moi, "urgent"', 'action_id' => '1']]);
 
         $message = (new ActionProcessor($this->repository($api), $api, new NullLogger(), self::OPTIONS))
             ->process(self::agent(), '1', ActionProcessor::APPROVE, ' OK pour moi, "urgent" ');
@@ -110,7 +111,7 @@ final class ActionsTest extends TestCase
     public function testFinishingAnActionFillsEveryVariable(): void
     {
         $api = $this->createMock(EasyVistaClientInterface::class);
-        $api->expects(self::once())->method('finishAction')->with('3', ['end_action' => ['Description' => 'Terminé par DUPONT Jean via Calipso.', 'Done_By_Id' => '10']]);
+        $api->expects(self::once())->method('finishAction')->with('S261201_000001', ['end_action' => ['action_id' => '3', 'doneby_mail' => 'jean.dupont@cd22.fr', 'comment' => 'Terminé par DUPONT Jean via Calipso.', 'available_field_1' => 'S261201_000001/10']]);
 
         (new ActionProcessor($this->repository($api), $api, new NullLogger(), self::OPTIONS))->process(self::agent(), '3', ActionProcessor::FINISH, '');
     }
@@ -136,7 +137,7 @@ final class ActionsTest extends TestCase
             }
         }
 
-        $withRefusal = new ActionProcessor($this->repository($api), $api, new NullLogger(), ['corps_refus' => '{"end_action": {"Description": "{commentaire}"}}'] + self::OPTIONS);
+        $withRefusal = new ActionProcessor($this->repository($api), $api, new NullLogger(), ['corps_refus' => '{"end_action": {"choice": "0", "comment": "{commentaire}"}}'] + self::OPTIONS);
         self::assertTrue($withRefusal->canRefuse());
         $this->expectExceptionMessage('motif du refus');
         $withRefusal->process(self::agent(), '1', ActionProcessor::REFUSE, '  ');

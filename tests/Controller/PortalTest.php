@@ -35,7 +35,7 @@ final class PortalTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('.todo-tabs a[aria-current="true"]', 'Approbations à donner 2');
         self::assertSelectorTextContains('#action-9001 .todo-meta', 'S261103_000101');
-        self::assertSelectorNotExists('button[value="refuser"]');
+        self::assertSelectorExists('#action-9002 button[value="refuser"]');
 
         $this->client->submit($crawler->filter('#action-9001 button[value="approuver"]')->form(['commentaire' => 'Validé pour le service']));
         self::assertResponseRedirects('/a-traiter?onglet=approbations');
@@ -43,6 +43,18 @@ final class PortalTest extends WebTestCase
         self::assertSelectorTextContains('.alert.success', 'Demande S261103_000101 approuvée.');
         self::assertSelectorNotExists('#action-9001');
         self::assertSelectorTextContains('.todo-tabs a[aria-current="true"]', 'Approbations à donner 1');
+
+        // Refus : motif obligatoire, puis « choice » 0
+        $crawler = $this->client->request('GET', '/a-traiter');
+        $this->client->submit($crawler->filter('#action-9002 button[value="refuser"]')->form(['commentaire' => '']));
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.alert.error', 'motif du refus');
+        $crawler = $this->client->getCrawler();
+        $this->client->submit($crawler->filter('#action-9002 button[value="refuser"]')->form(['commentaire' => 'Hors périmètre du service']));
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.alert.success', 'Demande S261102_000052 refusée.');
+        $done = json_decode((string) file_get_contents(self::getContainer()->getParameter('kernel.project_dir').'/var/mock/actions.json'), true);
+        self::assertSame(['rfc' => 'S261102_000052', 'choice' => '0', 'action_id' => '9002'], ['rfc' => $done['9002']['rfc'], 'choice' => $done['9002']['body']['end_action']['choice'], 'action_id' => $done['9002']['body']['end_action']['action_id']]);
 
         // Action de groupe terminée
         $crawler = $this->client->request('GET', '/a-traiter', ['onglet' => 'groupes']);

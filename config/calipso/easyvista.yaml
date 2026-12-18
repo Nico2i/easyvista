@@ -74,12 +74,15 @@ parameters:
         services_reserves: []
 
         # « À traiter » : approbations et actions lues dans la base EasyVista (EASYVISTA_DATABASE_URL), terminées par
-        # PUT /actions/{id}. Corps envoyé (JSON) ; variables : {commentaire} (« Approuvé par NOM via Calipso : texte »),
-        # {texte}, {agent}, {employee_id}, {email}. Le swagger ne documente que end_action.Description. À VÉRIFIER
-        corps_approbation: '{"end_action": {"Description": "{commentaire}"}}'
-        # Refus d'une approbation : format non documenté par le swagger. Vide = bouton « Refuser » masqué. À VÉRIFIER
-        corps_refus: ''
-        corps_fin_action: '{"end_action": {"Description": "{commentaire}"}}'
+        # PUT /actions/{rfc_number} (doc EasyVista « Terminer des actions en cours d'un ticket »). Corps envoyé (JSON) ;
+        # variables : {commentaire} (« Approuvé par NOM via Calipso : texte »), {texte}, {agent}, {employee_id}, {email},
+        # {action_id}, {rfc}. end_action.action_id est toujours ajouté par Calipso.
+        # choice : 1 = approuver, 0 = refuser ; doneby_mail : l'agent (doit faire partie du groupe de l'action, sinon 404).
+        # Champ du commentaire (comment) : À VÉRIFIER
+        corps_approbation: '{"end_action": {"choice": "1", "doneby_mail": "{email}", "comment": "{commentaire}"}}'
+        # Vide = bouton « Refuser » masqué
+        corps_refus: '{"end_action": {"choice": "0", "doneby_mail": "{email}", "comment": "{commentaire}"}}'
+        corps_fin_action: '{"end_action": {"doneby_mail": "{email}", "comment": "{commentaire}"}}'
 
         # Historique du panneau de détail (GET /actions)
         # Filtre des actions d'une demande. Variables : {request_id}, {rfc}. À VÉRIFIER

@@ -189,7 +189,7 @@ final class SettingsSchema
                     ],
                     [
                         'title' => 'À traiter (approbations et actions)',
-                        'help' => 'Les actions en attente sont lues dans la base EasyVista ; Calipso les termine par PUT /actions/{id} avec le corps ci-dessous (JSON). Variables : {commentaire} (« Approuvé par NOM via Calipso : texte »), {texte}, {agent}, {employee_id}, {email}.',
+                        'help' => 'Les actions en attente sont lues dans la base EasyVista ; Calipso les termine par PUT /actions/{rfc_number} avec le corps ci-dessous (JSON ; end_action.action_id est toujours ajouté). choice : 1 = approuver, 0 = refuser. Variables : {commentaire} (« Approuvé par NOM via Calipso : texte »), {texte}, {agent}, {employee_id}, {email}, {action_id}, {rfc}.',
                         'fields' => [
                             ['id' => 'ev_corps_approbation', 'param' => 'calipso.easyvista', 'key' => 'corps_approbation', 'type' => 'json', 'label' => 'Corps envoyé pour approuver', 'required' => true],
                             ['id' => 'ev_corps_refus', 'param' => 'calipso.easyvista', 'key' => 'corps_refus', 'type' => 'json', 'label' => 'Corps envoyé pour refuser', 'optional' => true, 'help' => 'Vide : le bouton « Refuser » est masqué (refus dans EasyVista).'],
