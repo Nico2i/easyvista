@@ -22,9 +22,7 @@ parameters:
     calipso.raccourcis:
         - "Planifier une réunion au siège"
         - "Demander le référencement d'un nouvel espace GECO"
-        - "Annuler une réservation"
         - "Demander une dérogation Firewall"
         - "Demander un certificat serveur interne"
         - "Modifier une réservation"
         - "Demander le référencement d'un nouveau service applicatif"
-        - "Demander une simulation retraite"

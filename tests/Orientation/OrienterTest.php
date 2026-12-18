@@ -49,7 +49,7 @@ final class OrienterTest extends KernelTestCase
         $r = $this->orienter()->orient('Un stagiaire arrive lundi');
 
         self::assertSame(OrientationResult::NEED, $r->mode);
-        self::assertSame('Déclarer l\'arrivée d\'un agent', $r->services[0]->title);
+        self::assertSame('Demander l\'ouverture d\'un compte informatique externe', $r->services[0]->title);
         self::assertNotSame('incidents', $r->groupOrder($r->mode)[0]);
     }
 

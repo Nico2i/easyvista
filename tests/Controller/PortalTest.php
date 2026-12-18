@@ -44,7 +44,7 @@ final class PortalTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertStringNotContainsString('<html', (string) $this->client->getResponse()->getContent());
         self::assertSelectorTextContains('.group h3', 'Faire une demande');
-        self::assertSelectorTextContains('.group .row strong', 'Déclarer l\'arrivée d\'un agent');
+        self::assertSelectorTextContains('.group .row strong', 'Demander l\'ouverture d\'un compte informatique externe');
     }
 
     public function testClarificationCanBeForced(): void
@@ -133,7 +133,7 @@ final class PortalTest extends WebTestCase
     {
         $this->client->request('GET', '/catalogue/resa');
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h2', 'Réserver une salle');
+        self::assertSelectorTextContains('h2', 'Réunions au siège');
 
         $this->client->request('GET', '/catalogue/inconnue');
         self::assertResponseStatusCodeSame(404);

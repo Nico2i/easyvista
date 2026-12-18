@@ -17,6 +17,9 @@ parameters:
 
         # Préfixe du chemin des sujets d'incident dans le catalogue
         prefixe_incidents: "Incidents/IT"
+        # Seules les demandes de service rangées sous ce chemin (SD_CATALOG_PATH) sont proposées et envoyées.
+        # Vide : tout le catalogue. La « Demande générique » est toujours proposée.
+        chemin_demandes: "Demande de service/DSI"
 
         # Gêne exprimée par l'agent -> Urgency_ID EasyVista (voir GET /urgencies). À VÉRIFIER
         urgences:

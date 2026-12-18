@@ -10,6 +10,8 @@ use App\Text\TextNormalizer;
 /**
  * Qui peut demander quoi.
  *
+ *  - Seules les demandes de service rangées sous le chemin « chemin_demandes » du catalogue EasyVista
+ *    (ex. Demande de service/DSI) sont proposées, quand la base EasyVista est lue.
  *  - Périmètres d'EasyVista (entité, localisation) de chaque demande de service, appliqués au BÉNÉFICIAIRE :
  *    l'entrée est proposée si l'entité (ou la localisation) du bénéficiaire est l'une de celles du périmètre ou en
  *    dépend. Sans périmètre, l'entrée est ouverte à tous. Entité ET localisation si les deux sont renseignées.
@@ -65,11 +67,34 @@ class Eligibility
             : $this->scopes[$k] = $this->repository->agentByEmail($email, $this->functionColumns());
     }
 
+    /** Chemin du catalogue des demandes gérées par Calipso (vide : tout le catalogue) */
+    public function catalogPath(): string
+    {
+        return trim((string) ($this->easyvistaOptions['chemin_demandes'] ?? ''), ' /');
+    }
+
+    /**
+     * La demande est-elle rangée sous le chemin géré par Calipso ? Sans base EasyVista (ou base illisible),
+     * le contrôle n'est pas fait : le catalogue de Calipso (data/catalogue.json) est alors seul juge.
+     */
+    public function inCatalog(string $title): bool
+    {
+        if ('Demande générique' === $title || '' === $this->catalogPath() || !$this->repository->isAvailable()) {
+            return true;
+        }
+        $entries = $this->entries();
+
+        return [] === $entries || isset($entries[TextNormalizer::key($title)]);
+    }
+
     /** L'agent connecté peut-il faire cette demande pour lui-même ? (listes, catalogue, orientation) */
     public function allows(PortalUser $user, string $title, ?string $resourceName = null): bool
     {
         if ('Demande générique' === $title) {
             return true;
+        }
+        if (!$this->inCatalog($title)) {
+            return false;
         }
         $scope = null;
         $reserved = $this->reservedFor($title, $resourceName);
@@ -100,6 +125,9 @@ class Eligibility
     {
         if ('Demande générique' === $title) {
             return;
+        }
+        if (!$this->inCatalog($title)) {
+            throw new \InvalidArgumentException(sprintf('Cette demande ne fait pas partie des demandes gérées par Calipso (%s).', $this->catalogPath()));
         }
         $reserved = $this->reservedFor($title, $resourceName);
         if ([] !== $reserved) {
@@ -172,7 +200,7 @@ class Eligibility
         if (!$this->perimetersEnabled()) {
             return false;
         }
-        $entries = $this->repository->catalogPerimeters()[TextNormalizer::key($title)] ?? [];
+        $entries = $this->entries()[TextNormalizer::key($title)] ?? [];
         if ([] === $entries) {
             // Intitulé inconnu de la base : rien à vérifier (EasyVista refusera s'il n'existe pas)
             return false;
@@ -191,7 +219,7 @@ class Eligibility
         if (null === $scope) {
             return false;
         }
-        foreach ($this->repository->catalogPerimeters()[TextNormalizer::key($title)] ?? [] as $e) {
+        foreach ($this->entries()[TextNormalizer::key($title)] ?? [] as $e) {
             if (self::within($scope->departmentLft, $e['d']) && self::within($scope->locationLft, $e['l'])) {
                 return true;
             }
@@ -216,6 +244,12 @@ class Eligibility
         }
 
         return false;
+    }
+
+    /** @return array<string, list<array{d: list<array{0: int, 1: int}>, l: list<array{0: int, 1: int}>}>> */
+    private function entries(): array
+    {
+        return $this->repository->catalogPerimeters($this->catalogPath());
     }
 
     /** @return array<string, string> */

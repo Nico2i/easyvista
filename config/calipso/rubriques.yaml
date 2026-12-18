@@ -6,11 +6,11 @@ parameters:
     calipso.rubriques:
         mat: { libelle: "Matériel informatique et téléphonie", description: "Ordinateur, écran, téléphone, accessoires, prêt de matériel", icone: laptop }
         log: { libelle: "Installer un logiciel", description: "Retouche d'image, CAO, cartographie, PDF…", icone: cube }
-        resa: { libelle: "Réserver une salle, un véhicule, du matériel", description: "Salles de réunion, bureaux d'entretien, véhicules, vidéoprojecteurs", icone: cal }
+        resa: { libelle: "Réunions au siège", description: "Planifier une réunion, modifier une réservation", icone: cal }
         four: { libelle: "Commander des fournitures", description: "Enveloppes, papier traceur, consommables, CD/DVD", icone: box }
-        rh: { libelle: "Ma situation d'agent", description: "Retraite, carrière, arrivée et départ d'un agent, absence", icone: user }
+        rh: { libelle: "Ma situation d'agent", description: "Gestionnaire d'absence, photo, changement de chef·fe de service", icone: user }
         secu: { libelle: "Comptes, espaces partagés et sécurité", description: "Compte externe, boîte fonctionnelle, certificat, site bloqué", icone: shield }
-        fin: { libelle: "Finances, assurances et véhicules", description: "Sinistres, tiers Coriolis, mandats et titres", icone: euro }
+        fin: { libelle: "Finances", description: "Imputations et dispositifs AIDEN", icone: euro }
         reception: { libelle: "Organiser une réception", description: "Boissons et restauration pour un événement", icone: people }
         proj: { libelle: "Projets et autres demandes", description: "Soumettre un projet, étude, serveur, suggestion", icone: bulb }
 

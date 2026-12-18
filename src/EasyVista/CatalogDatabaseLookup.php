@@ -31,9 +31,14 @@ class CatalogDatabaseLookup
         return $this->find('c.CODE = :value', $code);
     }
 
-    public function byTitle(string $title): ?CatalogRef
+    /** $pathPrefix : seulement une entrée rangée sous ce chemin (ex. « Demande de service/DSI »), vide = partout */
+    public function byTitle(string $title, string $pathPrefix = ''): ?CatalogRef
     {
-        return $this->find('c.TITLE_FR = :value', $title);
+        $pathPrefix = trim($pathPrefix, ' /');
+
+        return '' === $pathPrefix
+            ? $this->find('c.TITLE_FR = :value', $title)
+            : $this->find('c.TITLE_FR = :value AND p.SD_CATALOG_PATH_FR LIKE :parent', $title, true, $pathPrefix.'/%');
     }
 
     public function byPath(string $path, string $name): ?CatalogRef

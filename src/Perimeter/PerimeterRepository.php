@@ -37,19 +37,21 @@ class PerimeterRepository
      * Entrées actives du catalogue, par clé d'intitulé (TextNormalizer::key) : une liste par entrée
      * (plusieurs entrées peuvent porter le même intitulé), avec ses intervalles [LFT, RGT] d'entités et de localisations.
      * Listes vides = entrée ouverte à tous.
+     * $pathPrefix (ex. « Demande de service/DSI ») : seules les entrées rangées sous ce chemin (SD_CATALOG_PATH).
      *
      * @return array<string, list<array{d: list<array{0: int, 1: int}>, l: list<array{0: int, 1: int}>}>>
      */
-    public function catalogPerimeters(): array
+    public function catalogPerimeters(string $pathPrefix = ''): array
     {
         if (!$this->isAvailable()) {
             return [];
         }
+        $pathPrefix = trim($pathPrefix, " /");
 
-        return $this->cache->get('calipso_perimetres_catalogue', function (ItemInterface $item): array {
+        return $this->cache->get('calipso_perimetres_catalogue_'.md5($pathPrefix), function (ItemInterface $item) use ($pathPrefix): array {
             $item->expiresAfter(self::TTL);
             try {
-                return $this->loadCatalogPerimeters();
+                return $this->loadCatalogPerimeters($pathPrefix);
             } catch (\Throwable $e) {
                 $item->expiresAfter(60);
                 $this->logger->error('Périmètres du catalogue illisibles : {message}', ['message' => $e->getMessage()]);
@@ -141,15 +143,20 @@ class PerimeterRepository
     }
 
     /** @return array<string, list<array{d: list<array{0: int, 1: int}>, l: list<array{0: int, 1: int}>}>> */
-    private function loadCatalogPerimeters(): array
+    private function loadCatalogPerimeters(string $pathPrefix): array
     {
         $c = $this->db->connection();
         $active = '(c.END_DATE IS NULL OR c.END_DATE > CURRENT_TIMESTAMP)';
-        $entries = $c->createQueryBuilder()
+        $qb = $c->createQueryBuilder()
             ->select('c.SD_CATALOG_ID AS ID', 'c.TITLE_FR AS TITLE')
             ->from($this->db->table('SD_CATALOG'), 'c')
-            ->where($active)
-            ->fetchAllAssociative();
+            ->where($active);
+        if ('' !== $pathPrefix) {
+            $qb->innerJoin('c', $this->db->table('SD_CATALOG_PATH'), 'p', 'p.SD_CATALOG_ID = c.SD_CATALOG_ID')
+                ->andWhere('p.SD_CATALOG_PATH_FR LIKE :prefix')
+                ->setParameter('prefix', $pathPrefix.'/%');
+        }
+        $entries = $qb->fetchAllAssociative();
 
         $intervals = ['d' => [], 'l' => []];
         foreach (['d' => ['SD_CATALOG_DEPARTMENT', 'AM_DEPARTMENT', 'DEPARTMENT_ID'], 'l' => ['SD_CATALOG_LOCATION', 'AM_LOCATION', 'LOCATION_ID']] as $kind => [$link, $tree, $idColumn]) {

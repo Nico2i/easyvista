@@ -40,7 +40,6 @@
   "mode": "d",
   "inc": [],
   "svc": [
-   "Déclarer l'arrivée d'un agent",
    "Demander l'ouverture d'un compte informatique externe",
    "Demander un ordinateur portable standard"
   ],
@@ -122,18 +121,15 @@
   "mode": "d",
   "inc": [],
   "svc": [
-   "Réserver la Clio DK-437-VK",
-   "Réserver la Clio FA-787-ND",
    "Planifier une réunion au siège",
-   "Modifier une réservation",
-   "Annuler une réservation"
+   "Modifier une réservation"
   ],
   "acc": [],
   "fam": [
    "resa"
   ],
   "atype": [],
-  "svcExact": true,
+  "svcExact": false,
   "accFirst": false
  },
  {
@@ -207,8 +203,7 @@
   "inc": [],
   "svc": [
    "Planifier une réunion au siège",
-   "Modifier une réservation",
-   "Annuler une réservation"
+   "Modifier une réservation"
   ],
   "acc": [],
   "fam": [
@@ -280,7 +275,6 @@
    "VISIO CONFERENCE"
   ],
   "svc": [
-   "Réserver une salle d'audioconférence",
    "Demander un casque audio pour ordinateur"
   ],
   "acc": [],
@@ -298,8 +292,6 @@
    "SIM"
   ],
   "svc": [
-   "Demander une simulation retraite",
-   "Demander une mise à jour de carrière",
    "Demander un smartphone",
    "Demander un chargeur de téléphone sur secteur"
   ],

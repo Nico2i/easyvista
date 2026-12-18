@@ -59,15 +59,21 @@ class CatalogCodeResolver
             $knownCode = (string) $this->easyvistaOptions['code_demande_generique'];
         }
 
-        return $this->lookup($title, null, null !== $knownCode && '' !== $knownCode ? $knownCode : null);
+        return $this->lookup($title, null, null !== $knownCode && '' !== $knownCode ? $knownCode : null, 'Demande générique' === $title ? '' : $this->requestPath());
     }
 
-    private function lookup(string $title, ?string $path, ?string $code = null): CatalogRef
+    /** Chemin du catalogue des demandes gérées (réglage chemin_demandes, ex. « Demande de service/DSI ») */
+    public function requestPath(): string
     {
-        // 1. Base EasyVista : la source la plus sûre
+        return trim((string) ($this->easyvistaOptions['chemin_demandes'] ?? ''), ' /');
+    }
+
+    private function lookup(string $title, ?string $path, ?string $code = null, string $requestPath = ''): CatalogRef
+    {
+        // 1. Base EasyVista : la source la plus sûre (un service : l'entrée rangée sous le chemin géré)
         if ($this->database?->isAvailable()) {
             $ref = null !== $code ? $this->database->byCode($code) : null;
-            $ref ??= null !== $path ? $this->database->byPath($path, $title) : $this->database->byTitle($title);
+            $ref ??= null !== $path ? $this->database->byPath($path, $title) : $this->database->byTitle($title, $requestPath);
             if (null !== $ref) {
                 return $ref;
             }

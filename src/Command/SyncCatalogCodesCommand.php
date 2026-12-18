@@ -24,6 +24,8 @@ final class SyncCatalogCodesCommand extends Command
     public function __construct(
         private readonly EasyVistaClientInterface $easyVista,
         #[Autowire('%calipso.codes_file%')] private readonly string $codesFile,
+        /** @var array<string, mixed> */
+        private readonly array $easyvistaOptions = [],
     ) {
         parent::__construct();
     }
@@ -38,14 +40,21 @@ final class SyncCatalogCodesCommand extends Command
         }
 
         $titles = [];
+        $managed = [];
         $paths = [];
         $n = 0;
+        // Intitulé porté par plusieurs entrées : celle rangée sous le chemin des demandes gérées l'emporte
+        $requestPath = trim((string) ($this->easyvistaOptions['chemin_demandes'] ?? ''), ' /');
         try {
             $entries = $this->easyVista->listCatalogEntries();
             foreach ($entries as $entry) {
                 ++$n;
                 if ('' !== $entry['title']) {
-                    $titles[TextNormalizer::key($entry['title'])] ??= $entry['guid'];
+                    $key = TextNormalizer::key($entry['title']);
+                    if ('' !== $requestPath && str_starts_with($entry['path'], $requestPath.'/')) {
+                        $managed[$key] ??= $entry['guid'];
+                    }
+                    $titles[$key] ??= $entry['guid'];
                 }
                 if ('' !== $entry['path']) {
                     $paths[TextNormalizer::key($entry['path'])] ??= $entry['guid'];
@@ -68,7 +77,7 @@ final class SyncCatalogCodesCommand extends Command
 
         file_put_contents($this->codesFile, json_encode([
             'generated' => date('c'),
-            'titles' => $titles,
+            'titles' => array_replace($titles, $managed),
             'paths' => $paths,
         ], \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
 

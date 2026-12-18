@@ -182,7 +182,13 @@ Un questionnaire en **plusieurs sections** devient un **assistant** : une étape
 
 Sans `EASYVISTA_DATABASE_URL`, le mode démonstration montre le questionnaire de la dérogation firewall ; en mode API, le formulaire générique est utilisé.
 
-### 2.6 Périmètres et demandes réservées
+### 2.6 Périmètre du catalogue, périmètres et demandes réservées
+
+**Cette version de Calipso ne gère que les demandes de service rangées sous `Demande de service/DSI`** (réglage `chemin_demandes`, back-office → EasyVista → « Création des incidents et des demandes » ; vide = tout le catalogue). Les réservations (AUTO), les demandes DFJ, DRH, etc. ne sont pas proposées :
+
+- `data/catalogue.json` ne contient que ces demandes (import avec `--colonne-chemin`, voir § 4) ;
+- avec la base EasyVista, une demande dont aucune entrée active n'est rangée sous ce chemin (`SD_CATALOG_PATH`) n'est ni proposée ni envoyée, et le GUID envoyé est celui de l'entrée rangée sous ce chemin quand un même intitulé existe ailleurs ;
+- `calipso:catalogue:sync-codes` donne la priorité à ces entrées. La « Demande générique » reste toujours proposée.
 
 Les demandes étant créées par le compte de l'API, EasyVista n'applique pas les périmètres de ses demandes de service : **Calipso les applique lui-même**, à partir de la base EasyVista (`EASYVISTA_DATABASE_URL`).
 
@@ -307,7 +313,7 @@ La page **Comment ça marche** (`/comment-ca-marche`) montre comment des phrases
 php bin/console calipso:catalogue:import "Catalogue des incidents.csv" "Catalogue des demandes de service.csv"
 ```
 
-Ajouter `--colonne-code=N` si l'export contient le code catalogue (colonne N, en partant de 0). La commande régénère `data/catalogue.json`.
+Ajouter `--colonne-code=N` si l'export contient le code catalogue (colonne N, en partant de 0), et `--colonne-chemin=N` si l'export des demandes contient le chemin complet (« Libellé (complet) ») : seules les demandes rangées sous `--chemin` (par défaut `Demande de service/DSI`) sont alors gardées. La commande régénère `data/catalogue.json`.
 
 ---
 

@@ -84,7 +84,6 @@ parameters:
           cibles:
               - "i:TEAMS"
               - "i:VISIO CONFERENCE"
-              - "s:Réserver une salle d'audioconférence"
               - "s:Demander un casque audio pour ordinateur"
         - mots: ["casque", "micro", "webcam", "camera", "haut parleur", "entend", "son "]
           cibles:
@@ -111,32 +110,16 @@ parameters:
               - "f:resa"
               - "s:Planifier une réunion au siège"
               - "s:Modifier une réservation"
-              - "s:Annuler une réservation"
-        - mots: ["voiture", "vehicule", "deplacement", "engin"]
-          cibles:
-              - "f:resa"
-              - "s:Proposer la réaffectation d'un véhicule ou d'un engin"
-        - mots: ["accident", "sinistre", "accroch", "rayure", "choc", "bris de glace", "degat"]
-          cibles:
-              - "s:Déclarer un sinistre VAM (véhicule du département)"
-              - "s:Déclarer un sinistre VAM (véhicule collaborateur)"
-              - "s:Déclarer un sinistre RC"
         - mots: ["arrive", "arrivee", "nouvel agent", "nouveau collegue", "nouvelle collegue", "stagiaire", "recrue", "embauche", "prise de poste", "apprenti", "interim", "nouvel arrivant"]
           cibles:
-              - "s:Déclarer l'arrivée d'un agent"
               - "s:Demander l'ouverture d'un compte informatique externe"
               - "s:Demander un ordinateur portable standard"
         - mots: ["depart", "quitte", "mutation", "fin de contrat"]
           cibles:
-              - "s:Déclarer le départ d'un agent"
               - "s:Demander la fermeture d'un compte informatique externe"
         - mots: ["chef de service", "nouveau chef", "directeur", "directrice", "responsable change"]
           cibles:
               - "s:Déclarer le changement d'un.e chef.fe de service ou directeur.trice"
-        - mots: ["retraite", "pension", "carriere", "anciennete"]
-          cibles:
-              - "s:Demander une simulation retraite"
-              - "s:Demander une mise à jour de carrière"
         - mots: ["prestataire", "partenaire", "consultant", "compte externe", "externe", "intervenant exterieur"]
           cibles:
               - "s:Demander l'ouverture d'un compte informatique externe"
@@ -148,7 +131,6 @@ parameters:
               - "s:Demander le référencement d'un nouveau logiciel ou d'une nouvelle version"
         - mots: ["pdf", "acrobat"]
           cibles:
-              - "s:Installer PDF-XCHANGE"
               - "i:ACROBAT READER"
               - "i:PDF-XCHANGE"
         - mots: ["virus", "phishing", "hameconnage", "mail suspect", "pirat", "arnaque", "rancon", "lien suspect", "piece jointe suspecte", "fraude", "cyber"]
@@ -175,10 +157,6 @@ parameters:
           cibles:
               - "f:four"
               - "s:Demander une assistance logistique pour un envoi de courrier en nombre"
-        - mots: ["reception", "cafe", "buffet", "pot de depart", "traiteur", "boisson"]
-          cibles:
-              - "s:Organiser une réception"
-              - "s:Annuler une réception"
         - mots: ["photo", "trombinoscope"]
           cibles:
               - "s:Modifier ou supprimer ma photo"
@@ -186,9 +164,6 @@ parameters:
           cibles:
               - "i:Scanner"
               - "s:Demander un scanner"
-        - mots: ["proche", "contact d urgence", "personne a prevenir"]
-          cibles:
-              - "s:Donner les coordonnées d’un proche en cas d’urgence"
         - mots: ["rgpd", "donnees personnelles", "cnil", "informatique et libertes"]
           cibles:
               - "s:Demander un conseil Informatique et Libertés"
@@ -212,9 +187,6 @@ parameters:
               - "s:Demander une sacoche pour PC portable"
               - "s:Demander un sac à dos pour PC portable"
               - "s:Demander un câble antivol pour PC portable"
-        - mots: ["medaille"]
-          cibles:
-              - "s:Demander la médaille d'honneur départementale"
 
     # Expressions qui font pencher vers « ça ne fonctionne plus » (expression régulière, texte sans accents)
     calipso.ton_probleme: "(marche|fonctionne|repond|demarre|allume|imprime|charge|ouvre|affiche|synchronise|connecte)\\w* (plus|pas)|\\bne \\w+ (plus|pas)\\b|\\bn \\w+ (plus|pas)\\b|bloque|bug|plante|panne|erreur|\\blent|\\brame|impossible|n arrive|cass|souci|probleme|coupe|gele|freeze|crash|\\bhs\\b|virus|oubli|suspect|en rade|ecran noir|ecran bleu|noir|s eteint|perdu|plus acces|pas acces|disparu|ne s affiche"
@@ -230,7 +202,7 @@ parameters:
         - "Un stagiaire arrive lundi"
         - "Accéder au dossier partagé de mon service"
         - "Je ne peux plus me connecter en télétravail"
-        - "Réserver une salle de réunion"
+        - "Planifier une réunion au siège"
         - "J'ai reçu un mail suspect"
     # Phrases de test affichées sur la page « Comment ça marche »
     calipso.phrases_test:
@@ -241,6 +213,6 @@ parameters:
         - "Accès au dossier Q: DRHQVT"
         - "Excel plante à l'ouverture"
         - "Mon écran reste noir"
-        - "Réserver la Clio"
+        - "Planifier une réunion au siège"
         - "J'ai reçu un mail suspect"
         - "Mot de passe oublié"

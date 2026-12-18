@@ -19,6 +19,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *  - catalogue des incidents : 0 = nom du sujet, 1 = chemin complet, 2 et 3 = workflow/groupe ;
  *  - catalogue des demandes : 0 = intitulé, 2 = valideur, 3 = délai, 6 = quantité maximale.
  * L'option --colonne-code indique la colonne contenant le code catalogue (SD_CATALOG.CODE), si exportée.
+ * L'option --colonne-chemin indique la colonne du chemin complet des demandes (« Libellé (complet) ») : seules
+ * les demandes rangées sous --chemin (par défaut Demande de service/DSI) sont alors gardées.
  */
 #[AsCommand(name: 'calipso:catalogue:import', description: 'Importe les catalogues EasyVista (CSV) dans data/catalogue.json')]
 final class ImportCatalogueCommand extends Command
@@ -53,6 +55,8 @@ final class ImportCatalogueCommand extends Command
             ->addArgument('incidents', InputArgument::REQUIRED, 'Export CSV du catalogue des incidents')
             ->addArgument('demandes', InputArgument::REQUIRED, 'Export CSV du catalogue des demandes de service')
             ->addOption('colonne-code', null, InputOption::VALUE_REQUIRED, 'Numéro de colonne (à partir de 0) du code catalogue dans les deux CSV')
+            ->addOption('colonne-chemin', null, InputOption::VALUE_REQUIRED, 'Numéro de colonne (à partir de 0) du chemin complet dans le CSV des demandes')
+            ->addOption('chemin', null, InputOption::VALUE_REQUIRED, 'Chemin des demandes gardées (avec --colonne-chemin)', 'Demande de service/DSI')
             ->addOption('sortie', null, InputOption::VALUE_REQUIRED, 'Fichier produit', null);
     }
 
@@ -88,8 +92,16 @@ final class ImportCatalogueCommand extends Command
 
         // Services et accès
         $rows = [];
+        $pathCol = null !== $input->getOption('colonne-chemin') ? (int) $input->getOption('colonne-chemin') : null;
+        $prefix = trim(self::n((string) $input->getOption('chemin')), ' /');
+        $outside = 0;
         foreach ($this->rows($input->getArgument('demandes')) as $x) {
             $t = self::n($x[0] ?? '');
+            if (null !== $pathCol && '' !== $prefix && !str_starts_with(self::n($x[$pathCol] ?? ''), $prefix.'/')) {
+                ++$outside;
+
+                continue;
+            }
             if ('' !== $t && !isset($rows[$t])) {
                 $rows[$t] = $x;
             }
@@ -125,6 +137,9 @@ final class ImportCatalogueCommand extends Command
         file_put_contents($file, json_encode(['inc' => $inc, 'svc' => $svc, 'acc' => $accList], \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR));
 
         $io->success(sprintf('%d sujets d\'incident, %d services, %d ressources d\'accès écrits dans %s.', \count($inc), \count($svc), \count($accList), $file));
+        if (null !== $pathCol) {
+            $io->note(sprintf('%d lignes du catalogue des demandes hors de « %s » écartées.', $outside, $prefix));
+        }
         $io->note('Pensez à vider le cache : php bin/console cache:clear');
 
         return Command::SUCCESS;

@@ -38,6 +38,7 @@ final class EligibilityTest extends TestCase
         $c->executeStatement('CREATE TABLE AM_LOCATION (LOCATION_ID INTEGER, LOCATION_FR TEXT, LFT INTEGER, RGT INTEGER)');
         $c->executeStatement('CREATE TABLE AM_EMPLOYEE (EMPLOYEE_ID INTEGER, DEPARTMENT_ID INTEGER, LOCATION_ID INTEGER, E_MAIL TEXT, E_IS_SERVICE_CHIEF INTEGER, E_IS_DIRECTOR INTEGER)');
         $c->executeStatement('CREATE TABLE SD_CATALOG (SD_CATALOG_ID INTEGER, TITLE_FR TEXT, END_DATE TEXT)');
+        $c->executeStatement('CREATE TABLE SD_CATALOG_PATH (SD_CATALOG_ID INTEGER, SD_CATALOG_PATH_FR TEXT)');
         $c->executeStatement('CREATE TABLE SD_CATALOG_DEPARTMENT (SD_CATALOG_ID INTEGER, DEPARTMENT_ID INTEGER, END_DATE TEXT)');
         $c->executeStatement('CREATE TABLE SD_CATALOG_LOCATION (SD_CATALOG_ID INTEGER, LOCATION_ID INTEGER, END_DATE TEXT)');
 
@@ -69,6 +70,11 @@ final class EligibilityTest extends TestCase
         $c->insert('SD_CATALOG_DEPARTMENT', ['SD_CATALOG_ID' => 40, 'DEPARTMENT_ID' => 53, 'END_DATE' => null]);
         // Service réservé, ouvert à toutes les entités
         $c->insert('SD_CATALOG', ['SD_CATALOG_ID' => 50, 'TITLE_FR' => 'Demander une étude d\'opportunité MAREVA', 'END_DATE' => null]);
+
+        // Rangement dans le catalogue : la salle de Dinan est hors de la DSI
+        foreach ([10 => 'DSI/.Logiciels/ContactDSN', 11 => 'DSI/.Logiciels/ContactDSN', 20 => 'DSI/Matériel/Ecran', 30 => 'AUTO/Réserver la salle Jerzual à Dinan', 40 => 'DSI/SIC/Bastion', 50 => 'DSI/Projets/MAREVA'] as $id => $path) {
+            $c->insert('SD_CATALOG_PATH', ['SD_CATALOG_ID' => $id, 'SD_CATALOG_PATH_FR' => 'Demande de service/'.$path]);
+        }
     }
 
     private function eligibility(array $options = self::OPTIONS, ?EasyVistaDatabase $db = null): Eligibility
@@ -159,6 +165,29 @@ final class EligibilityTest extends TestCase
 
         self::assertTrue($e->allows(self::user('2'), 'Demander à accéder à ContactDSN@cotesdarmor.fr'));
         self::assertFalse($e->allows(self::user('2'), 'Demander une étude d\'opportunité MAREVA'), 'fonction invérifiable');
+    }
+
+    public function testOnlyRequestsUnderTheManagedPathAreOffered(): void
+    {
+        $e = $this->eligibility(['chemin_demandes' => 'Demande de service/DSI/'] + self::OPTIONS);
+
+        self::assertTrue($e->allows(self::user('2'), 'Demander un écran d\'ordinateur'));
+        self::assertFalse($e->allows(self::user('2'), 'Réserver la salle Jerzual à Dinan'), 'rangée sous AUTO');
+        self::assertFalse($e->allows(self::user('2'), 'Intitulé inconnu de la base'));
+        self::assertTrue($e->allows(self::user('2'), 'Demande générique'));
+        self::assertTrue($e->allows(self::user('1'), 'Demander à accéder à ContactDSN@cotesdarmor.fr'), 'périmètres toujours appliqués');
+        self::assertFalse($e->allows(self::user('2'), 'Demander à accéder à ContactDSN@cotesdarmor.fr'));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Demande de service/DSI');
+        $e->assertCanRequest(self::user('2'), 'Réserver la salle Jerzual à Dinan', self::forColleague('Agent DRH <agent.drh@cd22.fr>'));
+    }
+
+    public function testManagedPathIsIgnoredWithoutDatabase(): void
+    {
+        $e = $this->eligibility(['chemin_demandes' => 'Demande de service/DSI'] + self::OPTIONS, new EasyVistaDatabase(''));
+
+        self::assertTrue($e->allows(self::user('2'), 'Réserver la salle Jerzual à Dinan'), 'le catalogue de Calipso fait foi');
     }
 
     public function testPerimetersCanBeSwitchedOff(): void

@@ -48,6 +48,12 @@ final class CatalogDatabaseLookupTest extends TestCase
         self::assertNull($this->lookup->byTitle('Inconnu'));
     }
 
+    public function testServiceIsTakenUnderTheManagedPath(): void
+    {
+        self::assertSame('{DDDDDDDD-0000-4000-8000-000000000031}', $this->lookup->byTitle('Imprimante', 'Demandes/Matériel/')?->guid, 'pas le sujet d\'incident du même nom');
+        self::assertNull($this->lookup->byTitle('Demander un écran d\'ordinateur', 'Demandes/Matériel'), 'aucune entrée sous ce chemin');
+    }
+
     public function testIncidentSubjectIsFoundByPathNotJustName(): void
     {
         $ref = $this->lookup->byPath('Incidents/IT/Equipement de proximité/Impression/Imprimante', 'Imprimante');
