@@ -9,6 +9,11 @@
 # leur signature GPG, mais la clé elle-même est alors téléchargée sans vérification.
 set -eu
 
+if php -m | grep -qix pdo_sqlsrv; then
+    echo "Calipso : pilote SQL Server déjà présent dans l'image de base."
+    exit 0
+fi
+
 K=""
 APT_TLS=""
 if [ "${INSECURE_DOWNLOADS:-0}" = "1" ]; then

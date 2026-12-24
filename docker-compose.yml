@@ -1,0 +1,75 @@
+# Calipso en développement : docker compose up -d --build (ou make up), puis http://localhost:8000
+#
+#   database   MariaDB (même service que les autres projets du Département) : réglages du back-office
+#   init       Tâche unique au démarrage : dépendances Composer, tables, droits
+#   app        Le portail, sur l'image PHP 8.4 du Département, sources montées
+#
+# Les variables du portail viennent des fichiers .env / .env.dev / .env.local (lus par Symfony),
+# sauf DATABASE_URL, fixée ici vers le conteneur MariaDB.
+
+x-app: &app
+  image: ${REGISTRY:-local}/calipso:dev
+  environment:
+    APP_ENV: dev
+    DATABASE_URL: "mysql://${CALIPSO_DB_USER:-calipso}:${CALIPSO_DB_PASSWORD:-calipso}@database:3306/${CALIPSO_DB_NAME:-calipso}?serverVersion=10.8.8-MariaDB&charset=utf8mb4"
+  volumes:
+    - .:/var/www
+    # vendor/ et var/ restent dans des volumes Docker : beaucoup plus rapide sous Windows et macOS
+    - app_vendor:/var/www/vendor
+    - app_var:/var/www/var
+
+services:
+###> doctrine/doctrine-bundle ###
+  database:
+    image: mariadb:10.8
+    environment:
+      MARIADB_DATABASE: ${CALIPSO_DB_NAME:-calipso}
+      MARIADB_USER: ${CALIPSO_DB_USER:-calipso}
+      MARIADB_PASSWORD: ${CALIPSO_DB_PASSWORD:-calipso}
+      MARIADB_ROOT_PASSWORD: ${CALIPSO_DB_ROOT_PASSWORD:-root}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      # Réglages du back-office : à sauvegarder (voir README)
+      - db-data:/var/lib/mysql
+    ports:
+      # Autre port si un autre projet occupe déjà le 3306 : DB_PORT
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MARIADB_PASSWORD\" mariadb -h127.0.0.1 -u\"$$MARIADB_USER\" \"$$MARIADB_DATABASE\" -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+###< doctrine/doctrine-bundle ###
+
+  init:
+    <<: *app
+    build:
+      context: .
+      target: dev
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-harbor.cotesdarmor.dpt/base-images/php84}
+        # 1 = pilote SQL Server pour lire la base EasyVista ; vaut acceptation de la licence ODBC Microsoft
+        WITH_SQLSRV: ${WITH_SQLSRV:-0}
+        # 1 = sans vérification HTTPS pour ce téléchargement (proxy qui bloque malgré docker/certs) : dernier recours
+        INSECURE_DOWNLOADS: ${INSECURE_DOWNLOADS:-0}
+    entrypoint: ["calipso-init"]
+    restart: "no"
+    depends_on:
+      database: { condition: service_healthy }
+
+  app:
+    <<: *app
+    ports:
+      - "${CALIPSO_PORT:-8000}:80"
+    depends_on:
+      init: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+volumes:
+  app_vendor:
+  app_var:
+###> doctrine/doctrine-bundle ###
+  db-data:
+###< doctrine/doctrine-bundle ###

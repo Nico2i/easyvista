@@ -1,0 +1,61 @@
+# Calipso en production : portail (image autonome) + MariaDB
+#
+#   docker compose -f docker-compose.prod.yml --env-file calipso.env up -d --build     (ou make up-prod)
+#
+# calipso.env (non versionné, voir README) contient au minimum :
+#   APP_SECRET, EASYVISTA_MODE=api, EASYVISTA_BASE_URI, EASYVISTA_TOKEN (ou LOGIN/PASSWORD),
+#   CALIPSO_SSO_SERVER_VAR, CALIPSO_ADMIN_GROUP, CALIPSO_DB_PASSWORD, CALIPSO_DB_ROOT_PASSWORD
+
+x-app: &app
+  image: ${REGISTRY:-local}/calipso:${APP_VERSION:-prod}
+  env_file: calipso.env
+  environment:
+    DATABASE_URL: "mysql://${CALIPSO_DB_USER:-calipso}:${CALIPSO_DB_PASSWORD:?CALIPSO_DB_PASSWORD manquant}@database:3306/${CALIPSO_DB_NAME:-calipso}?serverVersion=10.8.8-MariaDB&charset=utf8mb4"
+
+services:
+  database:
+    image: mariadb:10.8
+    environment:
+      MARIADB_DATABASE: ${CALIPSO_DB_NAME:-calipso}
+      MARIADB_USER: ${CALIPSO_DB_USER:-calipso}
+      MARIADB_PASSWORD: ${CALIPSO_DB_PASSWORD:?CALIPSO_DB_PASSWORD manquant}
+      MARIADB_ROOT_PASSWORD: ${CALIPSO_DB_ROOT_PASSWORD:?CALIPSO_DB_ROOT_PASSWORD manquant}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MARIADB_PASSWORD\" mariadb -h127.0.0.1 -u\"$$MARIADB_USER\" \"$$MARIADB_DATABASE\" -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  init:
+    <<: *app
+    build:
+      context: .
+      target: prod
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-harbor.cotesdarmor.dpt/base-images/php84}
+        # 1 = pilote SQL Server pour lire la base EasyVista ; vaut acceptation de la licence ODBC Microsoft
+        WITH_SQLSRV: ${WITH_SQLSRV:-0}
+        # 1 = sans vérification HTTPS pour ce téléchargement (proxy qui bloque malgré docker/certs) : dernier recours
+        INSECURE_DOWNLOADS: ${INSECURE_DOWNLOADS:-0}
+    entrypoint: ["calipso-init"]
+    restart: "no"
+    depends_on:
+      database: { condition: service_healthy }
+
+  app:
+    <<: *app
+    ports:
+      # Joignable seulement depuis le serveur lui-même : l'en-tête du SSO pourrait être forgé par un poste.
+      # Serveur frontal sur une autre machine : CALIPSO_BIND=<adresse IP>, port filtré vers ce frontal.
+      - "${CALIPSO_BIND:-127.0.0.1}:${CALIPSO_PORT:-8080}:80"
+    depends_on:
+      init: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+volumes:
+  db-data:

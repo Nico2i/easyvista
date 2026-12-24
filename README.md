@@ -11,14 +11,28 @@ Application Symfony 7.4 (PHP ≥ 8.2), construite à partir de la maquette valid
 
 Le mode démonstration (`EASYVISTA_MODE=mock`, valeur par défaut) n'appelle jamais EasyVista : les demandes créées sont stockées dans `var/mock/tickets.json`.
 
-### Avec Docker (PHP 8.4 + Apache)
+### Avec Docker (image PHP 8.4 du Département)
 
 ```powershell
 docker compose up -d --build
 ```
 
-Ouvrir http://localhost:8000. Deux conteneurs démarrent : le portail et MariaDB (réglages du back-office, § 4). Le premier démarrage installe les dépendances Composer (une à deux minutes) ; `docker compose logs -f app` permet de suivre l'avancement.
-Pour un autre port : `$env:CALIPSO_PORT=8080` avant la commande.
+Le projet suit l'organisation des autres applications du Département : `Dockerfile` sur l'image `harbor.cotesdarmor.dpt/base-images/php84`, application dans `/var/www`, `docker-compose.yml` avec MariaDB 10.8, et `Makefile` (`make` affiche toutes les commandes ; `make up` équivaut à la commande ci-dessus).
+
+**Hors du réseau départemental**, le registre Harbor est injoignable. Construire un équivalent public de l'image de base, puis l'indiquer :
+
+```powershell
+docker build -f docker/base/Dockerfile -t local/calipso-php84 .
+```
+
+```powershell
+$env:BASE_IMAGE="local/calipso-php84"; docker compose up -d --build
+```
+
+Avec `make`, `BASE_IMAGE=local/calipso-php84` peut être mis une fois pour toutes dans `.env.local`.
+
+Ouvrir http://localhost:8000. Deux conteneurs tournent : le portail (`app`) et MariaDB (`database`, réglages du back-office, § 4). Une tâche `init` passe avant le portail, puis s'arrête : dépendances Composer (une à deux minutes la première fois), tables, droits ; `docker compose logs -f init` permet de suivre l'avancement.
+Pour un autre port : `$env:CALIPSO_PORT=8080` avant la commande. MariaDB est accessible depuis le poste sur le port 3306 ; si un autre projet l'occupe déjà : `$env:DB_PORT=3307`.
 
 **Après chaque `git pull`, relancez avec `--build`** : l'image peut avoir changé (par exemple l'extension `pdo_mysql` pour MariaDB). Sans reconstruction, le back-office signale « pilote PHP de la base absent ».
 
@@ -261,10 +275,10 @@ La racine web est le dossier `public/`. Le dossier `var/` doit être accessible 
 
 ### Docker en production : portail + MariaDB
 
-`compose.prod.yaml` démarre l'image de production du portail (autonome, sans outils de développement, OPcache avec préchargement) et MariaDB :
+`docker-compose.prod.yml` démarre l'image de production du portail (autonome, sans outils de développement, OPcache avec préchargement) et MariaDB :
 
 ```powershell
-docker compose -f compose.prod.yaml --env-file calipso.env up -d --build
+docker compose -f docker-compose.prod.yml --env-file calipso.env up -d --build
 ```
 
 `calipso.env` (non versionné) contient :
@@ -280,7 +294,11 @@ CALIPSO_DB_PASSWORD=mot-de-passe-du-compte-calipso
 CALIPSO_DB_ROOT_PASSWORD=mot-de-passe-root-mariadb
 ```
 
-Le démarrage est refusé si les mots de passe de la base manquent. Les variables `APP_*`, `EASYVISTA_*`, `CALIPSO_*` et `DATABASE_URL` du conteneur sont transmises à PHP par `docker/entrypoint.sh`.
+Le démarrage est refusé si les mots de passe de la base manquent. Les variables `APP_*`, `EASYVISTA_*`, `CALIPSO_*` et `DATABASE_URL` du conteneur l'emportent sur les fichiers `.env` (`variables_order = EGPCS` dans `docker/php.ini`).
+
+Le port du portail (`CALIPSO_PORT`, 8080 par défaut) n'est ouvert que sur `127.0.0.1`. Si le serveur frontal est sur une autre machine : `CALIPSO_BIND=<adresse IP du serveur>`, avec un filtrage qui n'autorise que ce frontal.
+
+Sans docker-compose (autre orchestrateur) : `docker build -t calipso .` construit l'image de production, et `calipso-init` est à lancer une fois avant le portail pour créer les tables.
 
 L'authentification Windows (Kerberos) n'est pas configurée dans l'image : placer devant le conteneur un serveur qui authentifie l'agent (IIS, Apache, reverse proxy de l'entreprise) et transmet le login dans l'en-tête `X-Remote-User` (`CALIPSO_SSO_SERVER_VAR=HTTP_X_REMOTE_USER`). Le conteneur ne doit alors être joignable que par ce serveur, sinon l'en-tête pourrait être forgé.
 
@@ -313,10 +331,11 @@ Ne sont pas dans le back-office : les secrets et l'infrastructure (adresse de l'
 
 ### Base de données des réglages : MariaDB
 
-Avec Docker, les réglages du back-office sont dans un **conteneur MariaDB 11.4** (service `database` de `compose.yaml` et `compose.prod.yaml`), dont les données sont dans un volume Docker. Rien à installer : `docker compose up` démarre les deux conteneurs et le portail crée ses tables au démarrage (`calipso:db:init`, sans risque si elles existent déjà).
+Avec Docker, les réglages du back-office sont dans un **conteneur MariaDB 10.8** (service `database` de `docker-compose.yml` et `docker-compose.prod.yml`), dont les données sont dans un volume Docker. Rien à installer : `docker compose up` démarre les conteneurs et la tâche `init` crée les tables (`calipso:db:init`, sans risque si elles existent déjà).
 
 - Deux tables : `calipso_setting` (valeur courante des réglages modifiés, en JSON) et `calipso_setting_history` (toutes les modifications). Encodage `utf8mb4`.
-- En développement, identifiants `calipso` / `calipso`, modifiables par `CALIPSO_DB_USER`, `CALIPSO_DB_PASSWORD`, `CALIPSO_DB_NAME`. Pour consulter la base depuis le poste (HeidiSQL, DBeaver…), décommenter `ports` du service `database`.
+- En développement, identifiants `calipso` / `calipso`, modifiables par `CALIPSO_DB_USER`, `CALIPSO_DB_PASSWORD`, `CALIPSO_DB_NAME`. Pour consulter la base depuis le poste (HeidiSQL, DBeaver…) : `127.0.0.1`, port 3306 (`DB_PORT`).
+- **Passage de MariaDB 11.4 à 10.8** : MariaDB ne sait pas relire des données d'une version plus récente, la base repart donc vide, dans un nouveau volume (`db-data`). Avant de changer de version, exporter les réglages dans le back-office (vue d'ensemble › Export), puis les importer après. L'ancien volume (`database`) n'est pas supprimé.
 - **Sauvegarde**, à planifier comme pour les autres bases de la DSN :
   ```powershell
   docker compose exec database sh -c 'mariadb-dump -ucalipso -p"$MARIADB_PASSWORD" calipso' > calipso-reglages.sql
@@ -329,7 +348,7 @@ Avec Docker, les réglages du back-office sont dans un **conteneur MariaDB 11.4*
 - `docker compose down` conserve les données ; `docker compose down -v` **les supprime** (volumes).
 - Sans Docker : SQLite par défaut (`var/data/calipso.db`, démonstration), ou un serveur MariaDB/MySQL existant par `DATABASE_URL` dans `.env.local`, puis `php bin/console calipso:db:init` :
   ```dotenv
-  DATABASE_URL="mysql://calipso:motdepasse@serveur:3306/calipso?serverVersion=11.4.0-MariaDB&charset=utf8mb4"
+  DATABASE_URL="mysql://calipso:motdepasse@serveur:3306/calipso?serverVersion=10.8.8-MariaDB&charset=utf8mb4"
   ```
   Le code (Doctrine DBAL) fonctionne aussi avec PostgreSQL ou SQL Server.
 
@@ -364,7 +383,8 @@ src/Command/             import du catalogue, synchronisation des codes, vérifi
 templates/ public/       Interface (Twig, CSS et JavaScript sans dépendance)
 tests/                   Tests (dont la parité avec le moteur de la maquette)
 docs/                    Maquette d'origine et swagger EasyVista
-Dockerfile, compose.yaml PHP 8.4 + Apache (cibles dev et prod), réglages dans docker/
+Dockerfile, Makefile     Image PHP 8.4 du Département (cibles dev et prod), réglages dans docker/
+docker-compose*.yml      Développement (docker-compose.yml) et production (docker-compose.prod.yml)
 ```
 
 Le moteur d'orientation est un portage fidèle de celui de la maquette : `tests/Fixtures/orientation-reference.json` contient les résultats du moteur JavaScript d'origine et `tests/Orientation/OrienterTest.php` vérifie que la version PHP donne exactement les mêmes.

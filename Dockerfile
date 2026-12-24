@@ -1,14 +1,16 @@
 # syntax=docker/dockerfile:1
 #
-# Calipso : PHP 8.4 + Apache
+# Calipso, sur l'image PHP 8.4 du Département (application dans /var/www, racine web /var/www/public)
 #
-#   Développement : docker compose up            (cible « dev », sources montées)
-#   Production    : docker build --target prod -t calipso .
+#   Développement : make up                       (cible « dev », sources montées)
+#   Production    : docker build -t calipso .     (cible « prod », dernière étape)
 #
-FROM php:8.4-apache AS base
+# Hors du réseau départemental : « make build-base » puis --build-arg BASE_IMAGE=local/calipso-php84
+ARG BASE_IMAGE=harbor.cotesdarmor.dpt/base-images/php84
 
-# Autorités de certification de l'entreprise (proxy qui inspecte le HTTPS) : à déposer dans docker/certs/
-# au format PEM. Indispensable avant tout téléchargement HTTPS (curl, pecl, composer). Voir docker/certs/README.md
+FROM ${BASE_IMAGE} AS base
+
+# Autorités de certification internes supplémentaires (facultatif) : voir docker/certs/README.md
 COPY docker/certs/ /tmp/calipso-certs/
 RUN set -e; n=0; \
     for f in /tmp/calipso-certs/*.crt /tmp/calipso-certs/*.cer /tmp/calipso-certs/*.pem; do \
@@ -22,58 +24,54 @@ RUN set -e; n=0; \
     rm -rf /tmp/calipso-certs; \
     if [ "$n" -gt 0 ]; then update-ca-certificates; echo "Calipso : $n certificat(s) d'autorité ajouté(s)"; fi
 
-# Extensions PHP : intl (normalisation des textes), opcache, zip (Composer),
-# pdo_mysql (base MariaDB des réglages du back-office)
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libicu-dev libzip-dev unzip git \
-    && docker-php-ext-install -j"$(nproc)" intl opcache zip pdo_mysql \
-    && rm -rf /var/lib/apt/lists/*
+# L'image de base fournit PHP et ses extensions : on s'arrête tout de suite s'il en manque une
+RUN php -r '$m = array_filter(["ctype", "dom", "iconv", "intl", "mbstring", "pdo_mysql"], fn ($e) => !extension_loaded($e)); if ($m) { fwrite(STDERR, "ERREUR : extensions PHP absentes de l image de base : ".implode(", ", $m)."\n"); exit(1); }'
 
-# Pilote SQL Server, pour lire la base EasyVista (questionnaires des services, EASYVISTA_DATABASE_URL) :
-#   $env:WITH_SQLSRV=1; docker compose up -d --build
+# Pilote SQL Server, pour lire la base EasyVista (questionnaires, périmètres, « À traiter ») : WITH_SQLSRV=1.
 # Installe le pilote ODBC Microsoft (msodbcsql18) : construire avec cette option vaut acceptation
-# de sa licence (https://aka.ms/odbc18eula). Derrière un proxy qui inspecte le HTTPS : certificat de
-# l'autorité dans docker/certs/, ou en dernier recours INSECURE_DOWNLOADS=1 (voir docker/install-sqlsrv.sh).
+# de sa licence (https://aka.ms/odbc18eula). Sans effet si l'image de base a déjà pdo_sqlsrv.
 ARG WITH_SQLSRV=0
 ARG INSECURE_DOWNLOADS=0
-COPY --chmod=755 docker/install-sqlsrv.sh /usr/local/bin/calipso-install-sqlsrv
-RUN if [ "$WITH_SQLSRV" = "1" ]; then INSECURE_DOWNLOADS="$INSECURE_DOWNLOADS" calipso-install-sqlsrv; fi
+COPY docker/install-sqlsrv.sh /usr/local/bin/calipso-install-sqlsrv
+RUN if [ "$WITH_SQLSRV" = "1" ]; then INSECURE_DOWNLOADS="$INSECURE_DOWNLOADS" sh /usr/local/bin/calipso-install-sqlsrv; fi
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+# Réglages PHP et Apache, quel que soit le mode d'installation dans l'image de base
+COPY docker/php.ini docker/apache-security.conf /tmp/calipso/
+RUN set -e; \
+    for dir in /usr/local/etc/php/conf.d /etc/php/*/apache2/conf.d /etc/php/*/fpm/conf.d /etc/php/*/cli/conf.d; do \
+        if [ -d "$dir" ]; then cp /tmp/calipso/php.ini "$dir/zz-calipso.ini"; fi; \
+    done; \
+    if [ -d /etc/apache2/conf-enabled ]; then cp /tmp/calipso/apache-security.conf /etc/apache2/conf-enabled/zz-calipso.conf; fi; \
+    rm -rf /tmp/calipso
 
-# Apache : racine web sur public/, toutes les URL vers index.php
-RUN a2enmod rewrite headers \
-    && echo "ServerName localhost" > /etc/apache2/conf-available/servername.conf \
-    && a2enconf servername
-COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
-COPY docker/php.ini /usr/local/etc/php/conf.d/zz-calipso.ini
-COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/calipso-entrypoint
+# Préparation au démarrage (service « init » de docker-compose). Ni ENTRYPOINT ni CMD ici :
+# le serveur web démarre comme le prévoit l'image de base.
+COPY docker/init.sh /usr/local/bin/calipso-init
+RUN chmod +x /usr/local/bin/calipso-init
 
-WORKDIR /app
 ENV COMPOSER_ALLOW_SUPERUSER=1
-
-ENTRYPOINT ["calipso-entrypoint"]
-CMD ["apache2-foreground"]
+WORKDIR /var/www
 
 # ---------------------------------------------------------------------------
-# Développement : les sources sont montées par compose.yaml,
+# Développement : les sources sont montées par docker-compose.yml,
 # les dépendances sont installées au premier démarrage.
 FROM base AS dev
 ENV APP_ENV=dev
-RUN mv "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"
 
 # ---------------------------------------------------------------------------
 # Production : image autonome, sans outils de développement.
 FROM base AS prod
 ENV APP_ENV=prod APP_DEBUG=0
-RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
-COPY docker/php-prod.ini /usr/local/etc/php/conf.d/zz-calipso-prod.ini
 
-COPY composer.json composer.lock symfony.lock ./
-RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress
+COPY docker/php-prod.ini /tmp/php-prod.ini
+RUN set -e; \
+    for dir in /usr/local/etc/php/conf.d /etc/php/*/apache2/conf.d /etc/php/*/fpm/conf.d /etc/php/*/cli/conf.d; do \
+        if [ -d "$dir" ]; then cp /tmp/php-prod.ini "$dir/zz-calipso-prod.ini"; fi; \
+    done; \
+    rm /tmp/php-prod.ini
 
-COPY . .
-RUN composer dump-autoload --no-dev --classmap-authoritative \
-    && composer dump-env prod \
-    && php bin/console cache:warmup \
-    && chown -R www-data:www-data var
+COPY . /var/www
+
+# Install app
+RUN make install-prod
+RUN chown -R www-data: var
